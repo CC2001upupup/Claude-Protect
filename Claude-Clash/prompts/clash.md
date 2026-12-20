@@ -108,8 +108,8 @@ ALL_PROXY 与小写版本可供支持 SOCKS 的子进程使用。NO_PROXY 仅保
 只在收到 CLAUDE_CODE_PINNED_PROXY=1 的 Code 子环境中优先保留专用代理。
 普通终端用原配置。不要以 CLAUDE.md 代替网络限制。
 
-可选的 AdsPower 配置仅适用于用户指定的环境。记录原设置，使用 Socks5、127.0.0.1 和本机专用端口（默认 17897）。
-核对该环境的检查代理结果和 Clash 出口链。本地直连时，未被 TUN 接管的 IPv6 可能走物理网卡。
+若用 AdsPower 访问 Claude，必须为用户指定的环境设置专用代理并核对出口。记录原设置，使用 Socks5、127.0.0.1 和本机专用端口（默认 17897）。
+自动配置未完成时，按项目 README 手动完成。核对「检查代理」结果、环境启动页和 Clash 出口链。本地直连时，未被 TUN 接管的 IPv6 可能走物理网卡。
 Guard 对浏览器只提醒。不要把全部 AdsPower 进程强制分流，也不要用一次查询结果推断所有流量的出口。
 
 五、与 Guard 联动
@@ -124,7 +124,7 @@ VLESS 节点写 ["Vless"]。action.mode 默认为 enforce，保护失效或持�
 执行 ./安装.command --upgrade --check 预检，通过后去掉 --check 升级，原设置和日志会保留。
 禁止盲目卸载、覆盖或同时启动两份正式服务。
 17. 新装前运行 ./安装.command --check，核实 TUN、分流规则、监听进程和真实选中节点，
-预检通过且无告警后，运行 ./安装.command 完成安装。还没有连接用过专用入口时，预检会显示待连接核验并放行，
+预检通过且无告警后，运行 ./安装.command --guard-only 完成手动安装。还没有连接用过专用入口时，预检会显示待连接核验并放行，
 这只说明静态配置和端口归属通过，不能报告为已保护。
 用 ./查看状态.command 检查 pinnedPortStatus、systemPathStatus、browserStatus、actionPolicy、pinnedSelection 与 tun。
 listenerCheck=verified 表示最近一次观察到的连接绑定正确，awaiting-connection 表示待连接核验。
