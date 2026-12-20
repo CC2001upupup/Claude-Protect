@@ -9,8 +9,12 @@ import Testing
         #expect(pinnedMembers(pin, group: old) == nil)
     }
 
-    @Test func unsafeBrowserConnectionOnlyNotifies() {
-        let path = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    @Test(arguments: ["Google Chrome", "SunBrowser", "AdsPower Global"])
+    func unsafeBrowserConnectionOnlyNotifies(_ name: String) {
+        let directory = name == "SunBrowser"
+            ? "/Users/test/Library/Application Support/adspower_global/cwd_global/chrome_123"
+            : "/Applications"
+        let path = "\(directory)/\(name).app/Contents/MacOS/\(name)"
         let pin = PinnedProxy(port: 17897, group: group, allowedNodes: ["node"])
         func sample(_ chain: [String]) -> ConnectionSample {
             let rows: [[String: Any]] = [["chains": chain, "metadata": ["host": "example.org",
@@ -18,10 +22,12 @@ import Testing
             return parseConnections(rows, domains: defaultProtectedDomains, claudePatterns: [],
                                     browserPatterns: TargetSettings().browsers.pathPatterns, pin: pin)
         }
-        #expect(sample(["node", group]).unsafeBrowsers.isEmpty)
+        let pinned = sample(["node", group])
+        #expect(pinned.browsers == [name] && pinned.unsafeBrowsers.isEmpty)
+        #expect(pinned.claude?.entries.isEmpty == true)
         #expect(sample(["REJECT"]).unsafeBrowsers.isEmpty)
         for chain in [[], ["DIRECT"], ["node", "other"], ["other", group], ["DIRECT", group]] {
-            #expect(sample(chain).unsafeBrowsers == ["Google Chrome"])
+            #expect(sample(chain).unsafeBrowsers == [name])
         }
         var options = Settings()
         options.pinnedProxy = pin
@@ -37,7 +43,32 @@ import Testing
         daemon.observeBrowsers(sample(["DIRECT"]), now: 103)
         #expect(daemon.lastBrowserNoticeAt == 103)
         let profile = ClaudeProcessProfile.make(targets: options.targets, includeBrowsers: false)
-        #expect(verdict([rule("ProcessName", "Google Chrome", "DIRECT")] + domainRules, processes: profile) == .pinned)
+        let conflict = [rule("ProcessName", name, "DIRECT")] + domainRules
+        #expect(verdict(conflict).isMisrouted)
+        #expect(verdict(conflict, processes: profile) == .pinned)
+    }
+
+    @Test func adsPowerHelpersRespectDomainAndBrowserFilters() {
+        let app = "/Applications/AdsPower Global.app/Contents/Frameworks/"
+            + "AdsPower Global Helper.app/Contents/MacOS/AdsPower Global Helper"
+        let engine = "/Users/test/Library/Application Support/adspower_global/cwd_global/chrome_999/"
+            + "SunBrowser.app/Contents/Frameworks/SunBrowser Helper.app/Contents/MacOS/SunBrowser Helper"
+        let rows: [[String: Any]] = [app, engine].map { path in
+            ["chains": ["DIRECT"], "metadata": ["host": "api.anthropic.com", "processPath": path]]
+        }
+        let patterns = TargetSettings().browsers.pathPatterns
+        func parse(_ input: [[String: Any]], _ filters: [String]) -> ConnectionSample {
+            parseConnections(input, domains: defaultProtectedDomains, claudePatterns: [], browserPatterns: filters)
+        }
+        let observed = parse(rows, patterns)
+        #expect(observed.unsafeBrowsers == ["AdsPower Global", "SunBrowser"])
+        #expect(observed.browserPaths == [app, engine])
+        #expect(parse(rows, ["*/Safari.app/*"]).browsers.isEmpty)
+        #expect(parse(rows, []).browsers.isEmpty)
+        let unrelated = ["host": "check.adspower.com", "processPath": engine]
+        #expect(parse([["metadata": unrelated]], patterns).browsers.isEmpty)
+        let unknown = parse([["metadata": ["host": "claude.ai", "inboundPort": "17897"]]], patterns)
+        #expect(unknown.claude == nil && unknown.browsers.isEmpty)
     }
 
     @Test func udpFallthroughCoversProcessesAndSubdomains() {

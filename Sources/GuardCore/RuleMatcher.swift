@@ -24,10 +24,13 @@ struct ClaudeProcessProfile: Equatable {
         // During enforcement, browser-only routes are handled by connection notices.
         if includeBrowsers && targets.browsers.enabled {
             let apps = ["Safari", "Google Chrome", "Chromium", "Microsoft Edge", "Firefox", "Arc",
-                        "Brave Browser", "Vivaldi", "Opera", "Dia", "Zen"]
+                        "Brave Browser", "Vivaldi", "Opera", "Dia", "Zen", "AdsPower Global"]
+            var bundles = apps.map { ("/Applications", $0) }
+            // SunBrowser lives in a versioned directory. Status also checks observed paths.
+            bundles.append((expandHome("~/Library/Application Support/adspower_global/cwd_global/chrome_1"), "SunBrowser"))
             var candidates = ["/System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"]
-            for app in apps {
-                let base = "/Applications/\(app).app/Contents/"
+            for (directory, app) in bundles {
+                let base = "\(directory)/\(app).app/Contents/"
                 candidates.append(base + "MacOS/\(app)")
                 for suffix in ["", " (Renderer)", " (GPU)", " (Plugin)"] {
                     let helper = "\(app) Helper\(suffix)"

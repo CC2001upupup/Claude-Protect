@@ -32,6 +32,19 @@ cp -n settings.example.json settings.json
 
 代理地址请写 `127.0.0.1`，不要写 `localhost`。macOS 会先把 `localhost` 解析成 IPv6 的 `::1`，而专用入口只监听 IPv4，Guard 也只核验 IPv4 上的归属。
 
+## AdsPower
+
+只为需要使用 Claude 专用节点的环境设置代理。该环境交给代理的其他网站请求也会走同一个节点。Guard 不会自动更改 AdsPower 的设置。
+
+1. 在「环境管理」中核对环境编号，记下原代理设置。打开该行的「修改代理」，选择「自定义」。
+2. 代理类型选 `Socks5`，主机填 `127.0.0.1`，端口填 `17897`。如已换端口，填写本机的 `CLAUDE_PORT`。按本项目默认配置，账号和密码留空。
+3. 点击「检查代理」，核对本次返回的 IP 和地区是否符合所选节点的预期。符合后保存。下次打开该环境时，再核对启动页的结果。
+4. 检查期间，在 Clash 的「连接」中核对这次请求的入站端口和出口链。应从专用端口进入，经过 `CLAUDE_PROXY_OR_BLOCK`，使用当前选中的节点。`./查看状态.command` 显示 `verified-by-connection` 说明 Guard 观察到了专用入口的绑定，单凭此状态无法判断具体是哪个环境发起了连接。
+
+选择「本地直连」时，环境没有指定代理。若 TUN 只接管了 IPv4，公网 IPv6 可能仍由物理网卡发出。即使 Clash 里有 IPv6 拒绝规则，也只能处理进入内核的连接。检测页只反映该次查询的出口，无法证明所有请求、WebRTC 或 UDP 都走同一路径。
+
+撤销配置时，将该环境恢复为之前记录的代理设置。无需修改其他环境或整机 IPv6。
+
 ## 规则顺序
 
 [扩展脚本](clash-verge.js) 把十条域名规则放在最前面，约束从系统代理和 TUN 进入的流量。专用入口直接绑定策略组，不经过这些规则。完整模板还包含代理组、监听器、UDP 拦截、进程规则和 DNS。
@@ -53,7 +66,7 @@ rules:
 - **UDP**　专用组设置 `disable-udp: true`。内核遇到不支持 UDP 的出口时可能继续匹配，脚本随即用十条同后缀的 UDP 拒绝规则拦截。之后再处理 Claude 相关进程和路径，最后接回原有订阅规则。[Mihomo 规则优先级](https://wiki.metacubex.one/en/config/rules/) · [策略组参数](https://wiki.metacubex.one/en/config/proxy-groups/)
 - **进程**　覆盖 Desktop、辅助进程、内置 Claude Code，以及 `~/.local` 和 Homebrew 安装的终端版。npm 版以 `node` 运行，只由域名规则保护，以免影响其他 Node 程序。
 - **局域网**　Claude 进程访问局域网地址时直连，供本地 MCP 等服务使用，其他程序不受影响。专用入口不经过规则表，局域网例外对它无效。使用该入口的 Code 需把本地服务地址加入 `NO_PROXY` 和 `no_proxy`。
-- **专用入口**　`claude-pinned-local` 只监听 `127.0.0.1`，关闭 UDP，并用 `proxy: CLAUDE_PROXY_OR_BLOCK` 直接绑定专用组。切到直连、全局模式或规则丢失时，该入口仍走专用组。Desktop 和浏览器经普通系统代理或 TUN 进入，由域名和进程规则选组，**仅在规则模式下有效**，所以务必保持规则模式。[Mihomo 监听器](https://wiki.metacubex.one/en/config/inbound/listeners/)
+- **专用入口**　`claude-pinned-local` 只监听 `127.0.0.1`，关闭 UDP，并用 `proxy: CLAUDE_PROXY_OR_BLOCK` 直接绑定专用组。切到直连、全局模式或规则丢失时，该入口仍走专用组。经普通系统代理或 TUN 进入的连接由域名和进程规则选组，**仅在规则模式下有效**，所以务必保持规则模式。[Mihomo 监听器](https://wiki.metacubex.one/en/config/inbound/listeners/)
 - **DNS**　脚本启用 fake-ip，并在缺少时补上用于解析节点域名的 `proxy-server-nameserver`。十个后缀使用 `https://1.1.1.1/dns-query#CLAUDE_PROXY_OR_BLOCK`。检查更具体的 DNS 规则、hosts、浏览器内置解析和后续扩展覆盖。脚本保留其他站点设置。[Mihomo DNS](https://wiki.metacubex.one/en/config/dns/) · [Clash Verge 扩展顺序](https://www.clashverge.dev/guide/extend.html)
 - **命令沙箱**　HTTP 和 SOCKS 端口指向同一专用入口。自定义代理接管相应过滤工作。外部应用、部分工具和本地 MCP 服务需要分别核对。[Claude Code 沙箱范围](https://code.claude.com/docs/en/sandbox-reference) · [设置参考](https://code.claude.com/docs/en/settings-reference)
 

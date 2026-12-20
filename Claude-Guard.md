@@ -13,8 +13,8 @@ Clash 和 Guard 各自承担一部分工作。
 
 | 路径 | 谁在用 | 保护方式 |
 | --- | --- | --- |
-| 专用入口 `127.0.0.1:17897` | 按示例配置的 Claude Code | Clash 把入口**直接绑定**到专用组，不经过规则表。切到直连、全局模式或规则丢失时，仍走专用组 |
-| TUN 和普通代理端口 | Claude Desktop、浏览器、未走专用入口的程序 | 依赖规则模式和分流规则。Guard **只能监测并在事后退出**，不能事先拦截 |
+| 专用入口 `127.0.0.1:17897` | 按示例配置的 Claude Code 和[指定的 AdsPower 环境](Claude-Clash/README.md#adspower) | Clash 把入口**直接绑定**到专用组。切到直连、全局模式或规则丢失时，交给该入口的连接仍走专用组 |
+| TUN 和普通代理端口 | Claude Desktop、未指定专用代理的浏览器等 | 依赖规则模式和分流规则。Guard 发现异常后才能响应，无法事先拦截 |
 
 ## 保护范围
 
@@ -27,9 +27,9 @@ Clash 和 Guard 各自承担一部分工作。
 ### 做不到的事
 
 - **检查之间有空窗。** Guard 每秒轮询，专用端口的归属默认每秒复核。内核退出、路由或网络接口变化会提前触发检查。检查、重试和倒计时都需要时间。这段时间里，流量可能已经离开专用路径。
-- **Guard 无法在系统层拦截数据包。** 切到直连或全局模式、关闭 TUN、退出 Clash 或移除规则时，Claude Desktop 和浏览器的流量可能在 Guard 响应前绕过专用组。仅提醒模式下进程会持续运行。
+- **Guard 无法在系统层拦截数据包。** 切到直连或全局模式、关闭 TUN、退出 Clash 或移除规则时，依赖系统代理或 TUN 的流量可能在 Guard 响应前绕过专用组。仅提醒模式下进程会持续运行。
 - **入口核验是被动的。** Guard 不主动发探测请求，只看客户端自己建立的连接。同一内核进程若只改了专用入口的绑定，控制接口看不出变化，Guard 要等下一次连接才能发现，那次连接可能已经泄漏。在两次检查之间建立并关闭的短连接也可能漏看。
-- 浏览器只能提醒。Mihomo 没有提供某条连接的进程路径时，Guard 认不出它来自哪个浏览器，也就不会提醒。
+- **浏览器只提醒。** Guard 默认识别 AdsPower Global、SunBrowser 及其应用包内的辅助进程。只有当 Mihomo 提供进程路径和受保护的域名时，Guard 才能将连接归到对应浏览器。IP 检测页不会触发 Claude 域名提醒。走专用入口的连接仍可用于核验入口绑定。
 - 被中断的请求不保证能自动续跑。
 
 ## 准备
@@ -140,7 +140,7 @@ Guard 按顺序检查 HTTPS、UDP 和进程规则，区分精确域名、更具�
 | `targets.cli.pathPatterns` | 内置 | 可执行文件路径，`*` 可跨目录；每项必须包含 `claude` |
 | `targets.cli.nodeScriptMarkers` | 内置 | 匹配 Node 或 Bun 入口脚本的路径后缀，忽略预加载参数和内联代码 |
 | `targets.browsers.enabled` | `true` | 浏览器提醒 |
-| `targets.browsers.pathPatterns` | 内置 | 视为浏览器的程序路径 |
+| `targets.browsers.pathPatterns` | 内置 | 自定义列表会替换内置列表。已有自定义列表时，可按需追加 `*/SunBrowser.app/*` 和 `*/AdsPower Global.app/*` |
 | `thresholds.recheckSeconds` / `recheckPolls` | `30` / `3` | 无法核验时的复核时长和次数 |
 | `thresholds.coreGraceSeconds` | `45` | 控制接口无响应时的最长等待，超时即退出 |
 | `thresholds.listenerRecheckSeconds` | `1` | 专用端口归属的复核间隔，1–60 |
