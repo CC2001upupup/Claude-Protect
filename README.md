@@ -13,6 +13,7 @@
 | 已有可用订阅，只配置 Clash 与 Guard | [Clash 完整提示词](Claude-Clash/prompts/clash.md) |
 | 手工配置分流或检查实际规则 | [规则说明](Claude-Clash/README.md) · [扩展脚本](Claude-Clash/clash-verge.js) |
 | 配置 Claude Code 的命令沙箱 | [可合并的设置示例](Claude-Clash/claude-code.settings.example.json) |
+| 让指定的 AdsPower 环境使用 Claude 专用入口 | [设置 SOCKS5 并核对出口](Claude-Clash/README.md#adspower) |
 | 安装、检查或卸载 Guard | [Guard 使用说明](Claude-Guard.md) · [设置模板](settings.example.json) |
 
 ## 在另一台电脑上使用
@@ -24,6 +25,8 @@
 
 ## 使用范围
 
-Clash 负责按规则转发或拒绝连接，Claude Code 沙箱约束其覆盖的本地命令，Guard 默认在保护失效或持续无法核验时退出 Claude Desktop 和 Claude Code，可改为仅提醒。浏览器始终只提醒。专用入口直接绑定专用组，Clash 切到直连或全局模式时，使用该入口的 Claude Code 仍走专用组。Desktop 和浏览器不经过该入口，此时可能直连，直到 Guard 退出 Desktop 或你关闭网页。独立的 Chrome、MATLAB、远端 SSH 主机和部分 MCP 工具有各自的网络路径。Guard 的检查存在时间差，不能提供系统级的零泄漏保证。
+Clash 负责转发或拒绝连接。Claude Code 沙箱约束其覆盖的本地命令。保护失效或持续无法核验时，Guard 默认退出 Claude Desktop 和 Claude Code，可改为仅提醒。对浏览器始终只提醒。
+
+专用入口直接绑定专用组。切到直连或全局模式时，Claude Code 或 AdsPower 交给该入口的连接仍走专用组。经系统代理或 TUN 的 Desktop 和浏览器连接依赖规则模式，可能在 Guard 作出响应前直连。其他应用、远端 SSH 主机和部分 MCP 工具有各自的网络路径。Guard 不能保证全机流量都经过专用入口。
 
 个人节点名、订阅、真实配置和备份应只保存在本机。仓库提供的脚本默认节点名单为空，首次配置前专用组只能选择 `REJECT`。

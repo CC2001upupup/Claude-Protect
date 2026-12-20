@@ -219,7 +219,8 @@ struct TargetSettings: Codable {
         var pathPatterns = [
             "*/Safari.app/*", "*/com.apple.WebKit.Networking*", "*/Google Chrome*.app/*", "*/Chromium.app/*",
             "*/Microsoft Edge*.app/*", "*/Firefox*.app/*", "*/Arc.app/*", "*/Brave Browser*.app/*",
-            "*/Vivaldi.app/*", "*/Opera*.app/*", "*/Dia.app/*", "*/Zen*.app/*"
+            "*/Vivaldi.app/*", "*/Opera*.app/*", "*/Dia.app/*", "*/Zen*.app/*",
+            "*/AdsPower Global.app/*", "*/SunBrowser.app/*"
         ]
         init() {}
         init(from decoder: Decoder) throws {
