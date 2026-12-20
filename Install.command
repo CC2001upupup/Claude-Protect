@@ -4,9 +4,9 @@ umask 077
 package_directory="${0:A:h}"
 source "$package_directory/lib/common.zsh"
 
-# Finder 双击和 --auto 走完整安装。保留只安装 Guard 的手动入口。
+# Double-clicking in Finder and --auto both run the full installer. Keep manual Guard-only setup available.
 if (( $# == 0 )) || [[ "$1" == (--auto|--plan|--adspower|--help|-h) ]]; then
-    /usr/bin/xcode-select -p >/dev/null 2>&1 || { print -u2 '请先运行 xcode-select --install 安装命令行工具。'; exit 1; }
+    /usr/bin/xcode-select -p >/dev/null 2>&1 || { print -u2 'Run xcode-select --install to install the Command Line Tools first.'; exit 1; }
     exec /usr/bin/python3 -I "$package_directory/lib/auto_install.py" "$@"
 fi
 
@@ -22,35 +22,35 @@ for argument in "$@"; do
         --upgrade) upgrade=1 ;;
         --reset-settings) reset_settings=1 ;;
         *)
-            print -u2 -r -- "未知参数：$argument"
-            print -u2 -r -- '用法：./安装.command [--auto | --plan | --guard-only | --check | --upgrade [--reset-settings]]'
-            print -u2 -r -- '  不带参数          自动配置 Clash 并安装 Guard（可双击运行）'
-            print -u2 -r -- '  --guard-only     按已有设置首次安装 Guard'
-            print -u2 -r -- '  --check           只构建和检查，不安装；可与 --upgrade 同用'
-            print -u2 -r -- '  --upgrade         升级现有安装，保留设置和日志'
-            print -u2 -r -- '  --reset-settings  升级时改用本目录的 settings.json'
+            print -u2 -r -- "Unknown option $argument"
+            print -u2 -r -- 'Usage: ./Install.command [--auto | --plan | --guard-only | --check | --upgrade [--reset-settings]]'
+            print -u2 -r -- '  (no arguments)    Configure Clash and install or upgrade Guard (also works from Finder)'
+            print -u2 -r -- '  --guard-only      Install Guard for the first time using your existing settings'
+            print -u2 -r -- '  --check           Build and check without installing. Can be combined with --upgrade'
+            print -u2 -r -- '  --upgrade         Upgrade Guard and keep settings and logs'
+            print -u2 -r -- '  --reset-settings  Use settings.json from this directory during the upgrade'
             exit 1
             ;;
     esac
 done
 if (( reset_settings && !upgrade )); then
-    print -u2 '--reset-settings 只能与 --upgrade 同用。'
+    print -u2 -r -- '--reset-settings requires --upgrade.'
     exit 1
 fi
 
 print -r -- "$(/bin/cat "$package_directory/VERSION")"
-print -r -- '请先保存工作。强制模式会在保护失效时退出已启用的 Claude 进程。'
-[[ "$(/usr/bin/uname -s)" == Darwin ]] || { print -u2 '仅适用于 macOS。'; exit 1; }
+print -r -- 'Save your work. In enforce mode, Guard can quit monitored Claude processes when protection fails.'
+[[ "$(/usr/bin/uname -s)" == Darwin ]] || { print -u2 'This installer requires macOS.'; exit 1; }
 system_version=$(/usr/bin/sw_vers -productVersion)
 machine_arch=$(/usr/bin/uname -m)
 minimum_version=12
 if [[ "$machine_arch" == x86_64 ]]; then
     minimum_version=14
 elif [[ "$machine_arch" != arm64 ]]; then
-    print -u2 -r -- "不支持的处理器架构：$machine_arch"
+    print -u2 -r -- "Unsupported processor architecture $machine_arch"
     exit 1
 fi
-(( ${system_version%%.*} >= minimum_version )) || { print -u2 -r -- "此架构需要 macOS $minimum_version 或更新版本。"; exit 1; }
+(( ${system_version%%.*} >= minimum_version )) || { print -u2 -r -- "This processor requires macOS $minimum_version or later."; exit 1; }
 
 service_loaded=0
 if /bin/launchctl print "$GUARD_DOMAIN/$GUARD_LABEL" >/dev/null 2>&1; then
@@ -59,28 +59,28 @@ fi
 managed_files=(claude-proxy-guard settings.json VERSION ClaudeProxyGuard.swift)
 
 if (( upgrade )); then
-    # 只升级能确认属于本工具的安装，且任何一处都不能是符号链接。
+    # Upgrade only a verified installation. None of its managed files may be symlinks.
     if [[ ! -d "$GUARD_DIRECTORY" || -L "$GUARD_DIRECTORY" ]] || ! guard_agent_is_ours; then
-        print -u2 '没有找到可升级的 Claude-Guard 安装。首次安装请不带参数运行。'
+        print -u2 'No Claude-Guard installation found to upgrade. Run ./Install.command without arguments to install it.'
         exit 1
     fi
     for name in $managed_files settings.json.bak guard.log; do
         if [[ -L "$GUARD_DIRECTORY/$name" ]]; then
-            print -u2 -r -- "安装目录中的 $name 是符号链接，未做任何更改。"
+            print -u2 -r -- "$name in the installation directory is a symbolic link. Nothing was changed."
             exit 1
         fi
     done
     if [[ ! -f "$GUARD_DIRECTORY/claude-proxy-guard" || ! -f "$GUARD_DIRECTORY/settings.json" ]]; then
-        print -u2 '现有安装不完整，请先运行 卸载.command，再重新安装。'
+        print -u2 'The current installation is incomplete. Run Uninstall.command before reinstalling.'
         exit 1
     fi
     if (( service_loaded )) && ! guard_loaded_service_is_ours; then
-        print -u2 '同名后台服务指向其他程序，未做任何更改。'
+        print -u2 'A service with the same name points to another program. Nothing was changed.'
         exit 1
     fi
 elif (( !check_only )); then
     if [[ -e "$GUARD_DIRECTORY" || -L "$GUARD_DIRECTORY" || -e "$GUARD_AGENT" || -L "$GUARD_AGENT" ]] || (( service_loaded )); then
-        print -u2 '安装目录或同名服务已经存在。升级请运行 ./安装.command --upgrade。'
+        print -u2 'The installation directory or service already exists. Run ./Install.command --upgrade to upgrade Guard.'
         exit 1
     fi
 fi
@@ -97,9 +97,9 @@ if [[ -n "$setup_dir" ]]; then
     done
     settings_source="$setup_dir/settings.json"
 fi
-[[ -f "$settings_source" ]] || { print -u2 '请先复制 settings.example.json 为 settings.json，并填写本机节点名称。'; exit 1; }
+[[ -f "$settings_source" ]] || { print -u2 'Copy settings.example.json to settings.json and enter the exact node names from your subscription.'; exit 1; }
 if /usr/bin/grep -q 'REPLACE_WITH_' "$settings_source"; then
-    print -u2 '请在 settings.json 中填写实际节点名，并删除未使用的占位符。'
+    print -u2 'Enter real node names in settings.json and remove unused placeholders.'
     exit 1
 fi
 
@@ -107,7 +107,7 @@ temporary_directory=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/claude-guard.XXXXXXXX"
 change_started=0
 change_completed=0
 
-# 先写到同目录的临时名再改名，避免留下写了一半的文件。
+# Stage the file in the same directory and rename it to avoid partial writes.
 place() {
     local source="$1" name="$2" mode="$3"
     /bin/cp "$source" "$GUARD_DIRECTORY/$name.new" &&
@@ -130,26 +130,26 @@ cleanup() {
             for name in $managed_files; do
                 if [[ -f "$temporary_directory/previous/$name" ]]; then
                     place "$temporary_directory/previous/$name" "$name" 600 ||
-                        print -u2 -r -- "未能还原 $name，请检查 $GUARD_DIRECTORY"
+                        print -u2 -r -- "Could not restore $name. Check $GUARD_DIRECTORY"
                 fi
             done
             /bin/chmod 700 "$GUARD_DIRECTORY/claude-proxy-guard"
             if [[ -f "$temporary_directory/previous/settings.json.bak" ]]; then
                 place "$temporary_directory/previous/settings.json.bak" settings.json.bak 600 ||
-                    print -u2 '未能还原原有的 settings.json.bak。'
+                    print -u2 'Could not restore the previous settings.json.bak.'
             else
                 /bin/rm -f "$GUARD_DIRECTORY/settings.json.bak"
             fi
             if (( service_loaded )); then
-                restart_service 2>/dev/null || print -u2 '请检查原服务能否重启。'
+                restart_service 2>/dev/null || print -u2 'Check whether the previous service can restart.'
             else
                 /bin/launchctl bootout "$GUARD_DOMAIN/$GUARD_LABEL" 2>/dev/null || true
             fi
-            print -u2 '升级未完成，已还原原来的程序和设置。请运行 查看状态.command 确认服务状态。'
+            print -u2 'Upgrade failed. Guard attempted to restore the previous program and settings. Run Status.command to check the service.'
         else
             /bin/launchctl bootout "$GUARD_DOMAIN/$GUARD_LABEL" 2>/dev/null || true
             retired=$(guard_retire_installation) || true
-            print -u2 -r -- "安装未完成，已停用本次新建的后台服务，文件移到：$retired"
+            print -u2 -r -- "Installation failed. The new service has been disabled. Files were moved to $retired"
         fi
     fi
     /bin/rm -rf "$temporary_directory"
@@ -162,7 +162,7 @@ trap 'exit 129' HUP
 
 new_binary="$temporary_directory/claude-proxy-guard"
 if [[ -n "$setup_dir" ]]; then
-    # 自动流程在修改网络前已在私有临时目录中构建、签名并自检。
+    # Automatic setup builds, signs and tests the binary in a private temporary directory before changing the network.
     /bin/cp "$setup_dir/claude-proxy-guard" "$new_binary"
     /usr/bin/codesign --verify --strict "$new_binary"
     [[ "$("$new_binary" --version)" == "$(/bin/cat "$package_directory/VERSION")" ]] || exit 1
@@ -170,23 +170,23 @@ else
     guard_build "$package_directory" "$new_binary" || exit 1
 fi
 "$new_binary" --config "$settings_source" --validate-config
-# 保留已有设置，只补充新版本增加的选项。
+# Keep existing settings and fill in only the new options.
 "$new_binary" --config "$settings_source" --print-merged-settings > "$temporary_directory/merged.json"
 guard_prepare_settings "$temporary_directory/merged.json" "$temporary_directory/settings.json" || exit 1
-print -r -- "本次配置来源为 $settings_source"
+print -r -- "Loading settings from $settings_source"
 action_mode=$(/usr/bin/plutil -extract action.mode raw -o - "$temporary_directory/settings.json")
 cli_enabled=$(/usr/bin/plutil -extract targets.cli.enabled raw -o - "$temporary_directory/settings.json")
 print -r -- '----------------------------------------'
 if [[ "$action_mode" == alert-only ]]; then
-    print -r -- '【注意】生效模式：alert-only（仅提醒）'
-    print -r -- '保护失效时只发通知，不会退出 Claude，流量可能继续泄漏。'
-    print -r -- '这是配置文件中的明确设置，已保留。要自动退出，请把 action.mode 改为 enforce。'
+    print -r -- 'Warning — alert-only mode is active.'
+    print -r -- 'Guard will only send notifications when protection fails. Claude may keep sending unprotected traffic.'
+    print -r -- 'Your configuration explicitly selects this mode. Set action.mode to enforce to quit Claude automatically.'
 else
-    print -r -- "生效模式：$action_mode（自动退出，默认）"
-    print -r -- '检测到直连风险，或持续无法核验时，立即退出 Claude。其他故障按配置倒计时。'
-    print -r -- '检测和退出需要时间，不能保证零泄漏。只想接收提醒，请把 action.mode 改为 alert-only。'
+    print -r -- "Active mode is $action_mode (automatic quit, the default)."
+    print -r -- 'Guard requests an immediate quit for direct traffic risks or persistent verification failures. Other failures use the configured countdown.'
+    print -r -- 'Detection and shutdown take time. Some traffic may get through. Set action.mode to alert-only for notifications only.'
 fi
-print -r -- "Claude Code 监测：$cli_enabled"
+print -r -- "Claude Code monitoring is $cli_enabled"
 print -r -- '----------------------------------------'
 guard_require_protected "$new_binary" "$temporary_directory/settings.json" "$temporary_directory/status.json" || exit 1
 (guard_write_agent "$temporary_directory/agent.plist" "$GUARD_DIRECTORY")
@@ -197,7 +197,7 @@ verify_auto_install() {
 }
 
 if (( check_only )); then
-    print -r -- '检查通过：程序可运行、代理配置符合要求、后台配置有效。本次未安装，也未退出任何应用。'
+    print -r -- 'Checks passed. The program runs and the proxy and service configurations passed validation. No software was installed and no apps were closed.'
     exit 0
 fi
 
@@ -209,21 +209,21 @@ if (( upgrade )); then
         fi
     done
     change_started=1
-    # zsh 的函数直接 return 1 时，单靠 errexit 可能跳过 EXIT 回滚。
+    # In zsh, errexit alone can skip the EXIT rollback when a function returns 1 directly.
     place "$temporary_directory/previous/settings.json" settings.json.bak 600 || exit 1
     place "$new_binary" claude-proxy-guard 700 || exit 1
     place "$temporary_directory/settings.json" settings.json 600 || exit 1
     place "$package_directory/VERSION" VERSION 600 || exit 1
-    # 1.x 安装的源码副本已不再使用，随临时目录清理。
+    # Clean up the obsolete 1.x source copy with the temporary directory.
     if [[ -f "$GUARD_DIRECTORY/ClaudeProxyGuard.swift" ]]; then
         /bin/mv -f "$GUARD_DIRECTORY/ClaudeProxyGuard.swift" "$temporary_directory/previous/"
     fi
     restart_service || exit 1
-    guard_wait_running 30 || { print -u2 '新版本未能运行。'; exit 1; }
+    guard_wait_running 30 || { print -u2 'The new version failed to start.'; exit 1; }
     verify_auto_install || exit 1
     change_completed=1
-    print -r -- '升级成功：设置和日志已保留，后台服务已重启。'
-    print -r -- "升级前的设置备份在 $GUARD_DIRECTORY/settings.json.bak"
+    print -r -- 'Upgrade complete. Settings and logs were kept and the service restarted.'
+    print -r -- "The previous settings are backed up at $GUARD_DIRECTORY/settings.json.bak"
     exit 0
 fi
 
@@ -236,8 +236,8 @@ place "$package_directory/VERSION" VERSION 600 || exit 1
 /bin/cp "$temporary_directory/agent.plist" "$GUARD_AGENT"
 /bin/chmod 600 "$GUARD_AGENT"
 /bin/launchctl bootstrap "$GUARD_DOMAIN" "$GUARD_AGENT"
-guard_wait_running 90 || { print -u2 '后台服务未能运行。'; exit 1; }
+guard_wait_running 90 || { print -u2 'The background service failed to start.'; exit 1; }
 verify_auto_install || exit 1
 change_completed=1
-print -r -- '安装成功：后台监测已启用，重新登录 Mac 后会自动运行。'
-print -r -- '要取消联动，请运行同目录的 卸载.command。'
+print -r -- 'Installation complete. Monitoring is active and will start automatically at login.'
+print -r -- 'To stop monitoring, run Uninstall.command in this folder.'

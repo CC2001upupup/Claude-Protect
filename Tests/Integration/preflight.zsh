@@ -30,15 +30,15 @@ check "{\"decision\":\"protected\",$ok,\"warning\":\"udp-bypasses-pinned-group\"
 check "{\"decision\":\"protected-offline\",$ok}" blocked
 check "{\"decision\":\"protected\",${ok/\"ok\"/\"pinned-proxy-unverified\"}}" blocked
 
-# 提示不能一边说没通过、一边说检查通过；也不能用 REJECT 掩盖其他故障。
+# An error must not say the checks passed or let REJECT mask other failures.
 message() { local mock="$1"; guard_require_protected fake_status unused "$temporary/report.json" 2>&1 || true; }
-passed_text='"explanation":"配置检查通过，专用入口待首次连接核验"'
+passed_text='"explanation":"Configuration checks passed. Waiting for the first connection to verify the dedicated listener"'
 says() {
     local text="$(message "$1")"
     cases=$((cases + 1))
     [[ "$text" == *"$2"* && "$text" != *"$3"* ]] || { print -u2 "Unexpected message: $text"; return 1; }
 }
-says "{\"decision\":\"configured-awaiting-connection\",${waiting/main/REJECT},\"offlineReason\":\"selector-reject\",$passed_text}" '选中了 REJECT' '检查通过'
-says "{\"decision\":\"configured-awaiting-connection\",$waiting,\"offlineReason\":\"node-reported-offline\",$passed_text}" '节点 main 离线' '检查通过'
-says "{\"decision\":\"pinned-rules-invalid\",${waiting/main/REJECT},\"offlineReason\":\"selector-reject\",\"explanation\":\"分流规则不符\"}" '分流规则不符' '检查通过'
+says "{\"decision\":\"configured-awaiting-connection\",${waiting/main/REJECT},\"offlineReason\":\"selector-reject\",$passed_text}" 'selected REJECT' 'checks passed'
+says "{\"decision\":\"configured-awaiting-connection\",$waiting,\"offlineReason\":\"node-reported-offline\",$passed_text}" 'node main is offline' 'checks passed'
+says "{\"decision\":\"pinned-rules-invalid\",${waiting/main/REJECT},\"offlineReason\":\"selector-reject\",\"explanation\":\"Routing rules do not match\"}" 'Routing rules do not match' 'checks passed'
 print "PASS installer preflight ($cases cases)"

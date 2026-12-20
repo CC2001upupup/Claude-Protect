@@ -17,7 +17,7 @@ def run(work, program):
         for s in [mixed, listener, sink]:
             s.bind(("127.0.0.1", 0))
         mixed_port, port, target = [s.getsockname()[1] for s in (mixed, listener, sink)]
-    names = ["Test-01-主", "Test-01-备"]
+    names = ["Test-01-primary", "Test-01-backup"]
     original = {"mixed-port": mixed_port, "mode": "rule", "ipv6": False, "allow-lan": False,
                 "external-controller-unix": str(control), "tun": {"enable": False}, "dns": {"enable": False},
                 "proxies": [{"name": name, "type": "vless", "server": "127.0.0.1", "port": target,

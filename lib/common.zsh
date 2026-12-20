@@ -3,10 +3,10 @@ GUARD_DIRECTORY="$HOME/Library/Application Support/ClaudeProxyGuard"
 GUARD_AGENT="$HOME/Library/LaunchAgents/$GUARD_LABEL.plist"
 GUARD_DOMAIN="gui/$(/usr/bin/id -u)"
 
-# 停用安装：把整个安装目录和启动项移到带日期的文件夹，不直接删除任何文件。
+# Move the installation and launch agent into a dated folder so they can be recovered.
 guard_retire_installation() {
     local base retired suffix=0
-    base="${GUARD_DIRECTORY}-已停用-$(/bin/date +%Y%m%d-%H%M%S)"
+    base="${GUARD_DIRECTORY}-disabled-$(/bin/date +%Y%m%d-%H%M%S)"
     retired="$base"
     while [[ -e "$retired" || -L "$retired" ]]; do
         suffix=$((suffix + 1))
@@ -32,13 +32,13 @@ guard_build() {
     /usr/bin/codesign --verify --strict "$output" || return 1
     built_version=$("$output" --version) || return 1
     [[ "$built_version" == "$(/bin/cat "$project/VERSION")" ]] || {
-        print -u2 '源码版本与 VERSION 文件不匹配。'
+        print -u2 'The built version does not match the VERSION file.'
         return 1
     }
     "$output" --self-test || return 1
 }
 
-# 用新程序对实时代理状态做一次只读检查。
+# Use the new binary for a read-only check of the current proxy state.
 guard_require_protected() {
     local binary="$1" settings="$2" report="$3" decision pin detail binding warning offline selection
     "$binary" --config "$settings" --status > "$report" || return 1
@@ -50,32 +50,32 @@ guard_require_protected() {
     selection=$(/usr/bin/plutil -extract pinnedSelection raw -o - "$report" 2>/dev/null) || selection=''
     if [[ -z "$warning" && -z "$offline" && -n "$selection" && "$selection" != (REJECT|not-verified) ]]; then
         if [[ "$decision" == protected && "$pin" == ok && "$binding" == verified ]]; then
-            print -r -- '专用入口已由现有连接核验。'
+            print -r -- 'An existing connection verified the dedicated listener binding.'
             return 0
         fi
-        # 没有连接时不主动探测，只能确认静态配置，不能说入口已核验。
+        # Without a connection, report only the static checks. Do not generate probe traffic.
         if [[ "$decision" == configured-awaiting-connection && "$pin" == awaiting-connection && "$binding" == awaiting-connection ]]; then
-            print -r -- '专用入口待连接核验：节点、规则、TUN 和端口归属均已通过，但还没有连接能证实入口绑定。'
-            print -r -- 'Guard 观察到专用端口的连接后会核验绑定。浏览器只提醒，不会自动关闭。'
+            print -r -- 'The node, rules, TUN and port ownership passed their checks. Waiting for a connection to verify the dedicated listener binding.'
+            print -r -- 'Guard checks the binding when it observes a connection on that port. It warns about browsers and leaves them open.'
             return 0
         fi
     fi
     detail=$(/usr/bin/plutil -extract verificationDetail raw -o - "$report" 2>/dev/null) || detail=''
-    # 其他检查都通过、只是节点不可用时，explanation 会写“检查通过”，所以单独说明原因。
-    # 还有其他故障时走下面的完整提示，避免掩盖。
+    # When only the node is unavailable, the generic explanation can say the checks passed.
+    # Report that case separately and preserve other failures below.
     [[ -z "$warning" && "$decision" == (configured-awaiting-connection|protected-offline) ]] && case "$offline" in
         selector-reject)
-            print -u2 '当前检查未通过：专用组选中了 REJECT，Claude 的流量会被全部拦下。请先在 Clash Verge 中选择节点。'
+            print -u2 'Check failed. The dedicated group selected REJECT. Traffic routed through it is blocked. Choose a node in Clash Verge.'
             return 1 ;;
         node-reported-offline)
-            print -u2 -r -- "当前检查未通过：Clash 报告节点 ${selection} 离线。请换一个节点，或等它恢复后重试。"
+            print -u2 -r -- "Check failed. Clash reports node ${selection} is offline. Choose another node or retry when it recovers."
             return 1 ;;
     esac
-    print -u2 -r -- "当前检查未通过：$(/usr/bin/plutil -extract explanation raw -o - "$report")（$decision${pin:+，$pin}${detail:+，$detail}）"
-    print -u2 -r -- "专用入口核验结果为 ${binding:-未知}${warning:+，告警为 $warning}。"
-    [[ "$offline" == selector-reject ]] && print -u2 '专用组当前选中 REJECT，请先在 Clash Verge 中选择节点。'
-    [[ "$detail" == listener:outdated-clash-script ]] && print -u2 '生效规则仍来自旧版 Clash 脚本，请先换成本目录的 Claude-Clash/clash-verge.js。'
-    print -u2 '请检查 Clash Verge 的规则模式、TUN、专用入口、策略组、节点名称和分流规则。请使用配套的新版 Clash 脚本。'
+    print -u2 -r -- "Check failed. $(/usr/bin/plutil -extract explanation raw -o - "$report") ($decision${pin:+, $pin}${detail:+, $detail})"
+    print -u2 -r -- "Dedicated listener verification returned ${binding:-unknown}${warning:+ with warning $warning}."
+    [[ "$offline" == selector-reject ]] && print -u2 'REJECT is selected in the dedicated group. Choose a node in Clash Verge.'
+    [[ "$detail" == listener:outdated-clash-script ]] && print -u2 'The active rules still use an older Clash script. Update to the bundled Claude-Clash/clash-verge.js.'
+    print -u2 'Check Rule mode, TUN, the dedicated listener and group, node names and routing rules in Clash Verge. Use the matching Clash script.'
     return 1
 }
 
@@ -87,7 +87,7 @@ guard_wait_running() {
     local attempt
     for attempt in {1..$1}; do
         if guard_is_running; then
-            # 启动后立即崩溃的程序也会短暂显示 running，稍等再确认一次。
+            # A process that crashes at startup can briefly appear to be running. Check again after a delay.
             /bin/sleep 2
             guard_is_running && return 0
         fi
@@ -150,7 +150,7 @@ guard_prepare_settings() {
                 return $?
             fi
         done
-        print -u2 '未找到 Clash Verge 本地接口。请启动 Clash Verge，或在包内 settings.json 指定实际 socketPath。'
+        print -u2 'Could not find the Clash Verge control socket. Start Clash Verge or set socketPath in the local settings.json.'
         return 1
     fi
 }

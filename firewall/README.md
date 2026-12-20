@@ -1,72 +1,75 @@
-# 窄防火墙（实验中）
+# Experimental PF firewall
 
-只拦**从物理网卡直连 Anthropic 自有网段**的流量（`160.79.104.0/23`、`2607:6bc0::/48`）。正常代理时，物理网卡上只有发往代理节点的连接，所以预期不影响日常使用。
+The optional firewall blocks **direct connections from physical network interfaces to two Anthropic address ranges**, `160.79.104.0/23` and `2607:6bc0::/48`. With a working proxy, the physical interface should carry traffic to the proxy node, so ordinary proxied use should be unaffected.
 
-手动装载的规则已在一台 Mac 上实测（见文末），还没有试装为开机服务。它没有接入 `安装.command`，需要自己运行下面的命令。
+Manually loaded rules have been tested on one Mac. The [test record](#test-record) lists the limits. The startup service has not been tested on a live machine. [Install.command](../Install.command) leaves the firewall disabled unless you separately enable it.
 
-## 预期能拦住
+## Expected coverage
 
-- Clash 退出或 TUN 消失后，Claude 直连上述网段
-- Clash 被切到直连模式，由内核代发到上述网段
-- 程序绕过代理，经 IPv6 直连上述网段
+- Direct connections to those ranges after Clash quits or the TUN interface disappears.
+- Connections made by the core to those ranges in Direct mode.
+- Direct IPv6 connections to those ranges that bypass the proxy.
 
-## 不覆盖
+## Outside the scope
 
-- DNS 查询
-- 第三方托管的主机，例如 `downloads.claude.ai`、`a-cdn.anthropic.com`、`s-cdn.anthropic.com`
-- 经其他 VPN 隧道离开的流量
-- 全局模式下选错代理节点
-- Anthropic 今后换用的其他地址。网段写死在脚本里，目前没有自动的漂移提醒
+- DNS queries.
+- Third-party hosting, including `downloads.claude.ai`, `a-cdn.anthropic.com` and `s-cdn.anthropic.com`.
+- Traffic through other VPN tunnels.
+- An incorrect proxy node in Global mode.
+- New Anthropic address ranges. The script uses fixed prefixes and has no automatic change alerts.
 
-## 影响
+## Impact
 
-规则对整台 Mac 生效，包括其他账户和系统服务。它们也不能从物理网卡直连这些地址。代理节点若在网段内会连不上，脚本只能根据当前连接发现这种冲突。
+Rules apply to every account and service on the Mac. A proxy node inside either range would also become unreachable. The script can detect such conflicts only in current connections.
 
-## 命令
+## Commands
 
 ```bash
 firewall/claude-guard-firewall check
 ```
 
-`check` 和 `rules` 不需要管理员权限，也不装载规则。`on`、`off`、`status`、`test`、`install`、`uninstall` 需要 `sudo`。
+`check` and `rules` run without administrator privileges and leave the active rules unchanged. `on`, `off`, `status`, `test`, `install` and `uninstall` require `sudo`.
 
-## 回滚
+## Rollback
 
 ```bash
 sudo firewall/claude-guard-firewall off
 ```
 
-`off` 只清除自己的锚点并归还自己的 PF 令牌。装载时会清除发往上述网段的旧连接状态，防止它们绕过新规则，不清空其他连接的状态，也不停用其他程序正在使用的 PF。没有运行 `install` 时，重启也会清除规则。已经安装的，改用 `uninstall`。
+`off` clears this tool's anchor and releases its own PF token. Loading rules clears existing connection states for the targeted ranges to prevent them from bypassing the new rules. It preserves unrelated states and leaves PF available to other applications.
 
-已经安装的要更新，先 `uninstall` 再 `install`，中间几秒没有这层保护。
+Manually loaded rules also disappear after a restart. If you installed the startup service, run `uninstall` to prevent it from reloading the rules. To update an installed copy, run `uninstall` followed by `install`. Expect a short gap in coverage.
 
-## P2-0 实测
+## P2-0 live test
 
 ```bash
-sudo zsh Tests/Firewall/p2-0.zsh en1 <测试机 IPv4> <测试机 IPv6> <端口>
+sudo zsh Tests/Firewall/p2-0.zsh en1 TEST_IPV4 TEST_IPV6 TCP_PORT
 ```
 
-测试机要由你控制，并在该端口提供 TCP 服务，例如 SSH。没有某一种地址时填 `-`。测试期间只拦这台测试机，不拦 Claude。脚本结束、中断或装载满 5 分钟后都会撤销规则。
+Use a test host under your control with a TCP service such as SSH on that port. Substitute `-` for an unavailable address family. During this test the rules block only the test host. They are removed on exit, interruption or after five minutes.
 
-结论以网卡抓包为准。装载前能发出、装载后一个包都没有、撤销后恢复，才算通过。对照本身没有发出流量时记为“未知”。
+Use the physical interface capture to judge the result. A pass requires outgoing packets before loading, zero during the test and restored traffic after removal. A baseline with no outgoing packets gives an unknown result.
 
-脚本不包含 Desktop、浏览器、Tailscale 并存、睡眠唤醒、`/etc/pf.conf` 重载和重启，这些要另行实测。P2-0 不通过就停止，只保留阶段一。
+Test Desktop, browsers, Tailscale coexistence, sleep and wake, `/etc/pf.conf` reloads and restarts separately. If P2-0 fails, stop at the first stage.
 
-## 实测记录
+## Test record
 
-**2026-12-17，macOS 15.8.3，Wi-Fi（en1），IPv4。** 目标是一台内网服务器的 22 端口。
+**December 17, 2026 · macOS 15.8.3 · Wi-Fi (en1) · IPv4**
+The target was port 22 on a private server.
 
-- 第二次运行全部通过：Python TCP、Python UDP、curl、root 身份的 curl、装载前已建立的连接，装载后发出的 IP 包均为 0。空白对照为 0，新发起的四类流量撤销后恢复。PF 记录拦截 5 个包。
-- 第一次运行每项都多记 1 个，因此报未通过。第二次的原始记录显示，`tcpdump` 的输出末尾有一个空行，第一版脚本按行数计数，把它算了进去。
+- All checks passed on the second run. Python TCP, Python UDP, curl, curl as root and an existing connection sent zero IP packets while the rules were active. The idle control registered zero. All four kinds of new traffic resumed after removal. PF counted five blocked packets.
+- The first run counted one extra line per check. The raw capture from the second run showed a blank line at the end of the tcpdump output. The first script counted lines, including that blank line.
 
-同日的 IPv6 测试也全部通过，目标是一个公共镜像站的 443 端口，多测了一项不绑定网卡、按系统路由走的 curl。PF 记录拦截 6 个包。装载前，这个 curl 在 Clash 开着 TUN、`ipv6: false` 时直接从 en1 连通，证明 Clash 关闭 IPv6 不会阻止系统直连 IPv6。
+The IPv6 run against port 443 of a public mirror also passed. It added a curl test using system routing without binding to an interface. PF counted six blocked packets. Before loading the rules, that curl request went directly through en1 despite Clash running with TUN enabled and `ipv6: false`. That Clash setting alone did not stop direct IPv6 connections on this Mac.
 
-除 IPv4 测过两次外，每项只测了一次。Desktop、浏览器、Tailscale 并存、睡眠唤醒、规则重载和重启尚未测试。
+Only the IPv4 test was repeated. The other checks ran once each.
 
-**2026-12-17，真正的 Claude 网段，Clash 正常，5 分钟。** 经代理访问 `claude.ai` 和 `api.anthropic.com`、其他网站的 IPv6 直连，在装载前后都正常。拦截计数为 0。
+**December 17, 2026 · Actual Claude ranges with Clash running normally for five minutes**
+Proxied access to `claude.ai` and `api.anthropic.com` worked before and after loading. Direct IPv6 to an unrelated site also worked. The blocked packet count was zero.
 
-**2026-12-17，真正的 Claude 网段，故障测试。** 八项全部通过，en1 上发往该网段的包均为 0，且每项都有防火墙拦截计数：Clash 正常时的 IPv6 直连；直连模式下经系统代理的 IPv4、不走代理的 IPv4 和 IPv6；TUN 关闭和 Clash 退出后的 IPv4 和 IPv6。重跑用 `sudo zsh Tests/Firewall/p2-1-fault.zsh en1`，需要先退出 Claude。
+**December 17, 2026 · Fault tests on the actual Claude ranges**
+All eight checks passed. Each recorded zero packets to the ranges on en1 and a positive PF block count. The tests covered direct IPv6 with Clash running, IPv4 through the system proxy in Direct mode, and unproxied IPv4 and IPv6 in Direct mode, with TUN disabled and after Clash quit. To repeat this manual test, quit Claude first, then run `sudo zsh Tests/Firewall/p2-1-fault.zsh en1`.
 
-以下改动晚于上面的实测，只通过了离线测试，还没有在真实 PF 上验证：PF 被其他程序停用后重新取令牌、装载后清除发往目标网段的旧状态。
+Two later changes have only been tested offline. They reacquire the PF token after another program disables PF and clear old states for the target ranges when loading.
 
-流量由 curl 发出，每项只测了一次。未测：Desktop 与浏览器的真实重连、故障瞬间的已有代理连接、DNS、切网、睡眠唤醒、`/etc/pf.conf` 重载、重启，以及真实安装和卸载。
+The fault tests used curl once per scenario. They did not cover real Desktop or browser reconnects, existing proxied connections at the instant of a fault, DNS, network changes, sleep and wake, `/etc/pf.conf` reloads, restarts or installation and removal of the live service.

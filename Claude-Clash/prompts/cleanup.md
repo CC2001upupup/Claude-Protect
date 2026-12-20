@@ -1,71 +1,50 @@
-# 环境清理提示词
+# Cleanup prompt
 
-适合先盘点本地 Claude 数据和旧代理残留。可单独使用，旧客户端不限品牌。
+Review old Claude data and proxy settings before migration. You can use this prompt independently with any previous proxy client.
 
 ```text
-请在这台目标电脑上清理旧的 Claude 本地环境和旧网络代理残留，
-为 Clash Verge Rev 与 Claude-Guard 2.0.0 做准备。
-只处理当前用户明确授权、能确认归属的内容。不要假设旧客户端的品牌、数量、端口、安装路径或订阅名称。
-即使电脑从未安装过旧 VPN，也应能完成其余步骤。
+Review and clean up old Claude data and obsolete proxy settings on this computer before configuring Clash Verge Rev and Claude-Guard 2.0.0.
+Only handle items the current user has authorized and whose ownership you can verify. Make no assumptions about previous clients, their number, ports, paths or subscription names. Continue with applicable steps even if no VPN has ever been installed.
 
-第 1 至 11 步只读盘点并拟定方案。第 12 步完成备份和确认后，才执行相应的清理操作。
+Keep steps 1–11 read-only. Prepare an inventory and plan. Begin cleanup only after the backups and confirmations in step 12.
 
-一、先只读检查并保护现有工作
-1. 确认系统、当前登录用户、Shell、实际主目录、浏览器及配置文件、Clash 的活动订阅和已安装的 Guard 版本。
-识别要保留的当前代理。若无法区分正在使用与准备淘汰的客户端，先列出脱敏后的候选项，等我指定。
-2. 核对 Claude Desktop、Code 会话、相关 IDE、远程任务、SSH、Python 和 MATLAB 是否在执行工作。
-不要启动或登录 Claude，不要用真实 Claude 请求测试。若有长任务，继续只读盘点，把会中断任务的操作暂缓，
-明确说明影响。
-3. 在本地给出清单，逐项列出位置、归属证据、准备执行的动作、可能丢失的内容和恢复办法。仅显示凭据的名称或存在性。
-日志、聊天内容、Cookie 值、密钥、完整订阅 URL、代理服务器地址与身份标识不得出现在报告或 Git 提交中。
+A. Inspect the system and protect ongoing work
 
-二、识别旧网络环境
-4. 从已安装应用、系统 VPN 配置、网络扩展、代理设置、登录项和后台服务反查来源。
-核对应用标识、签名或发布者、可执行路径、服务配置和监听进程。
-旧环境可能来自多个代理客户端、系统原生 VPN、浏览器扩展、PAC、手工脚本或终端代理。
-只有名字相似或端口相同不足以判定归属。
-5. 按网络服务记录 HTTP、HTTPS、SOCKS、PAC、自动发现、绕过列表、DNS、静态路由与活动虚拟网卡。
-检查浏览器代理扩展、实际使用的 Shell 启动文件（如 .zshenv、.zshrc、.bashrc 或 PowerShell 配置）、
-当前会话与用户级环境变量，以及 Git、包管理器和 IDE 的单独代理设置。
-变量包括大小写的 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY。
-检查是否有开机后或新开终端时重新写回旧代理的脚本。
-6. 标明需要保留的校园网认证、学校或单位 VPN、受管配置、证书、科研服务器路由、SSH 隧道、虚拟机和其他程序正在使用的服务。
-虚拟接口名如 utun、通用端口号、HTTP 代理变量本身都不能作为删除依据。
-不要批量重置网络、清空所有 DNS、路由、证书或防火墙规则。
-7. 对确认淘汰的客户端，先记录原值和卸载方法。规划使用系统或客户端自带的停用、卸载方式，
-列出该客户端独占的失效启动项、孤立配置及重复代理设置。若未找到残留，记录“未发现”并跳过。保持当前可用的联网通道，
-切换期间避免让 Claude 进程发出请求。
+1. Identify the OS, logged-in user, shell, real home directory, browsers and profiles, active Clash subscription and installed Guard version. Identify the proxy to keep. If you cannot distinguish current clients from obsolete ones, show a redacted list and wait for my choice.
 
-三、按实际安装方式盘点 Claude 本地数据
-8. 逐个检查用过的浏览器配置。
-站点数据范围为 claude.ai、claude.com、anthropic.com、anthropic.ai、claudeusercontent.com、claudemcpcontent.com、claudemcpclient.com、claude.app、claude.dev、clau.de 及其子域名。
-盘点这些站点的 Cookie、缓存、Local Storage、IndexedDB、Service Worker、站点授权和相关扩展授权。
-优先用浏览器提供的按站点清理功能，保留其他网站登录、书签和浏览器配置。对可能同步到其他设备的数据另行说明。
-9. 针对 Claude Desktop，
-根据实际应用标识和安装渠道核对应用、独占容器、Application Support、缓存、偏好、日志、更新器、内置浏览器数据和系统凭据存储。
-macOS 结合实际安装位置检查 ~/Library/Application Support/Claude、用户及系统的应用目录，
-并核对钥匙串中明确属于旧登录的条目。
-Windows 检查 %APPDATA% 下对应的应用数据、实际安装包和凭据管理器。区分仅清理登录、重置应用数据和卸载程序三种影响。
-10. 针对 Claude Code，核对原生安装、包管理器、IDE 扩展、Desktop 内置组件及所有命令路径。
-检查 CLAUDE_CONFIG_DIR、用户目录下的 .claude 和 .claude.json、系统凭据存储、旧授权、环境变量、历史会话、插件、MCP、hooks、配置备份和缓存。
-Desktop 内置组件按宿主管理。卸载独立 CLI 时只用匹配其安装来源的方法。不要输出 Token 值。
-11. 用户编写的 CLAUDE.md、项目内 .claude、源码、未提交改动、科研数据、团队配置、自定义技能和 MCP 配置要先辨别用途。
-明确保护 Claude-Guard、Clash 现用订阅、专用入口与安全规则。
-不得按 claude、proxy、vpn 等关键词递归删除整个目录。仅处理本机数据。
-涉及云端撤销授权、账户删除或其他设备的操作另行询问。
+2. Check for active Claude Desktop and Code sessions, IDE tasks, remote jobs, SSH sessions, Python and MATLAB work. Do not launch or sign in to Claude or send real Claude requests as tests. If long jobs are running, continue the read-only inventory, defer anything that could interrupt them and explain the impact.
 
-四、备份、执行和验收
-12. 给我一次可核对的分项清单。将可恢复的设置备份到只有当前用户可读、位于仓库与同步目录之外的本地目录，
-记录原路径、权限和校验值。尽量避免复制可复用的凭据。对卸载、移除登录、删除会话历史、删除凭据或任何无法恢复的内容，
-说明影响并等我明确确认，再逐项执行。其他只读检查可继续完成。
-13. 确认后按清单执行，先处理旧客户端自动写回，再处理残留。某项归属有疑问就保留并标注。
-需要管理员权限时说明具体对象和用途，禁止为了清理改变无关程序设置。不要自动清空废纸篓或删除备份。
-14. 用本地检查核实旧服务、失效端口、重复代理、凭据状态和站点存储。
-核对新开 Shell 的代理来源以及学校网络和现用 Clash 的必要设置。
-不要为验证而主动访问 Claude、切换真实 Wi-Fi、关闭 TUN 或终止任何运行中的任务。
-重启后才能确认的项目标为待验证。
-15. 最后汇总已清理、已保留、仍待确认、验证结果、备份位置和逐项回滚方法。若本次只要求清理，到这里结束。
-若本次同时要求配置 Clash，清理完成或已确认跳过后再进入配置阶段。
+3. Present a local inventory with the location, ownership evidence, proposed action, potential data loss and recovery method for each item. Report only the names or presence of credentials. Keep logs, chat contents, cookie values, keys, full subscription URLs, proxy server addresses and personal identifiers out of reports and Git commits.
+
+B. Identify the previous network setup
+
+4. Trace installed applications, system VPN configurations, network extensions, proxy settings, login items and background services to their owners. Check app IDs, signatures or publishers, binary paths, service definitions and listening processes. Consider multiple clients, native VPNs, browser extensions, PAC files, custom scripts and terminal proxies. A similar name or shared port alone cannot establish ownership.
+
+5. For each network service, record HTTP, HTTPS, SOCKS, PAC, auto-discovery, bypass lists, DNS, static routes and active virtual interfaces. Inspect browser proxy extensions, the shell startup files actually in use (including .zshenv, .zshrc, .bashrc or PowerShell profiles), session and user variables, Git, package managers and IDE proxy settings. Check upper- and lowercase HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY. Look for startup or shell scripts that reinstate an old proxy.
+
+6. Identify campus authentication, institutional VPNs, managed settings, certificates, research server routes, SSH tunnels, virtual machines and services other programs need. An interface name such as utun, a common port or an HTTP proxy variable is insufficient evidence for removal. Avoid bulk resets of networking, DNS, routes, certificates or firewall rules.
+
+7. For each confirmed obsolete client, record the original values and uninstall method. Prefer the client or system controls to disable or uninstall it. Identify only its own stale launch items, orphaned files and redundant proxy settings. Record “none found” and move on when there are no leftovers. Preserve working connectivity and prevent Claude requests during the transition.
+
+C. Inventory Claude data by installation method
+
+8. Check each browser profile previously used. Cover claude.ai, claude.com, anthropic.com, anthropic.ai, claudeusercontent.com, claudemcpcontent.com, claudemcpclient.com, claude.app, claude.dev, clau.de and their subdomains. Inventory cookies, caches, Local Storage, IndexedDB, service workers, site permissions and related extension grants. Prefer per-site browser controls. Preserve unrelated sign-ins, bookmarks and profiles. Flag any changes that may sync to other devices.
+
+9. For Claude Desktop, verify the actual application ID and installation channel before identifying the app, dedicated containers, Application Support data, caches, preferences, logs, updater, embedded browser data and system credentials. On macOS check the real installation location, ~/Library/Application Support/Claude, user and system Applications folders and Keychain entries clearly associated with the old login. On Windows check the corresponding %APPDATA% directory, installation package and Credential Manager. Explain the different effects of signing out, resetting local data and uninstalling.
+
+10. For Claude Code, inspect native installs, package managers, IDE extensions, the component bundled with Desktop and every executable path. Check CLAUDE_CONFIG_DIR, .claude and .claude.json in the home directory, system credential storage, older grants, environment variables, history, plugins, MCP, hooks, settings backups and caches. Manage bundled components through their host. Remove a standalone CLI only through the method matching its installation. Never print token values.
+
+11. Determine which CLAUDE.md files, project .claude directories, sources, uncommitted changes, research data, team settings, custom skills and MCP configurations belong to ongoing work. Preserve Claude-Guard, the active Clash subscription, dedicated listener and safety rules. Never recursively delete folders based on keywords such as claude, proxy or vpn. Limit this task to local data. Ask separately before revoking cloud access, deleting accounts or changing another device.
+
+D. Back up, execute and verify
+
+12. Show me one itemized plan. Back up recoverable settings in a private local directory outside the repository and synced folders. Restrict access to the current user. Record original paths, permissions and checksums. Minimize copies of reusable credentials. Explain the consequences and wait for my explicit confirmation before uninstalling, removing logins, deleting history or credentials, or taking any irreversible action. Continue other read-only work while waiting.
+
+13. After confirmation, handle one approved item at a time. Stop obsolete clients from restoring old settings before removing their leftovers. Keep and flag anything whose ownership remains uncertain. Explain the precise target and purpose of any administrator access. Leave unrelated programs alone. Do not empty the trash or delete backups automatically.
+
+14. Use local checks to verify obsolete services, stale ports, duplicate proxies, credential status and site data. Check proxy sources in a new shell and confirm that campus networking and the current Clash setup still have the settings they need. Do not contact Claude, switch real Wi-Fi, disable TUN or terminate running jobs just to test. Mark anything requiring a restart as pending verification.
+
+15. Summarize what was cleaned, preserved or left for confirmation. Include verification results, backup locations and per-item rollback instructions. Stop here for a cleanup-only request. For a combined setup, proceed to Clash configuration after cleanup is complete or I have confirmed it can be skipped.
 ```
 
-[规则与验收说明](../README.md) · [项目首页](../../README.md)
+[Routing and verification](../README.md) · [Project home](../../README.md)

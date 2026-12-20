@@ -120,17 +120,17 @@ struct PinnedProxy: Codable, Equatable {
     }
 
     func validate() throws {
-        try require((1...65535).contains(port), "pinnedProxy.port 必须在 1–65535 之间")
+        try require((1...65535).contains(port), "pinnedProxy.port must be between 1 and 65535")
         try require(!group.isEmpty && !["DIRECT", "REJECT", "REJECT-DROP", "PASS", "GLOBAL"].contains(group),
-                    "pinnedProxy.group 必须是专用策略组的名称")
+                    "pinnedProxy.group must name the dedicated proxy group")
         try require(!allowedNodes.isEmpty && allowedNodes.allSatisfy { !$0.isEmpty && $0 != "DIRECT" },
-                    "pinnedProxy.allowedNodes 不能为空，也不能包含 DIRECT")
-        try require(!allowedNodeTypes.isEmpty, "pinnedProxy.allowedNodeTypes 不能为空")
+                    "pinnedProxy.allowedNodes must contain at least one node and must exclude DIRECT")
+        try require(!allowedNodeTypes.isEmpty, "pinnedProxy.allowedNodeTypes cannot be empty")
         for type in allowedNodeTypes {
             try require(supportedNodeTypes.contains(type),
-                        "pinnedProxy.allowedNodeTypes 不支持 \(type)，可用值：\(supportedNodeTypes.sorted().joined(separator: ", "))")
+                        "pinnedProxy.allowedNodeTypes does not support \(type). Choose from \(supportedNodeTypes.sorted().joined(separator: ", "))")
         }
-        try require(!allowedGroupTypes.isEmpty, "pinnedProxy.allowedGroupTypes 不能为空")
+        try require(!allowedGroupTypes.isEmpty, "pinnedProxy.allowedGroupTypes cannot be empty")
     }
 }
 
@@ -150,10 +150,10 @@ struct Thresholds: Codable, Equatable {
     }
 
     func validate() throws {
-        try require((5...300).contains(recheckSeconds), "thresholds.recheckSeconds 必须在 5–300 之间")
-        try require((2...60).contains(recheckPolls), "thresholds.recheckPolls 必须在 2–60 之间")
-        try require((5...300).contains(coreGraceSeconds), "thresholds.coreGraceSeconds 必须在 5–300 之间")
-        try require((1...60).contains(listenerRecheckSeconds), "thresholds.listenerRecheckSeconds 必须在 1–60 之间")
+        try require((5...300).contains(recheckSeconds), "thresholds.recheckSeconds must be between 5 and 300")
+        try require((2...60).contains(recheckPolls), "thresholds.recheckPolls must be between 2 and 60")
+        try require((5...300).contains(coreGraceSeconds), "thresholds.coreGraceSeconds must be between 5 and 300")
+        try require((1...60).contains(listenerRecheckSeconds), "thresholds.listenerRecheckSeconds must be between 1 and 60")
     }
 }
 
@@ -178,9 +178,9 @@ struct ActionSettings: Codable {
     }
 
     func validate() throws {
-        try require((0...120).contains(countdownSeconds), "action.countdownSeconds 必须在 0–120 之间")
-        try require((10...3600).contains(reminderSeconds), "action.reminderSeconds 必须在 10–3600 之间")
-        try require((0.5...30).contains(cliKillGraceSeconds), "action.cliKillGraceSeconds 必须在 0.5–30 之间")
+        try require((0...120).contains(countdownSeconds), "action.countdownSeconds must be between 0 and 120")
+        try require((10...3600).contains(reminderSeconds), "action.reminderSeconds must be between 10 and 3600")
+        try require((0.5...30).contains(cliKillGraceSeconds), "action.cliKillGraceSeconds must be between 0.5 and 30")
     }
 }
 
@@ -245,13 +245,13 @@ struct TargetSettings: Codable {
         // CLI matches receive signals, so a pattern must name a specific absolute
         // location: `*`, `/usr/*` or `~/*` could match unrelated programs.
         for pattern in cli.pathPatterns {
-            try require(pattern.hasPrefix("/") || pattern.hasPrefix("~/"), "targets.cli.pathPatterns 必须是绝对路径或以 ~/ 开头：\(pattern)")
-            try require(pattern.lowercased().contains("claude"), "targets.cli.pathPatterns 每一项都必须包含 claude，避免误伤其他程序：\(pattern)")
+            try require(pattern.hasPrefix("/") || pattern.hasPrefix("~/"), "targets.cli.pathPatterns requires an absolute path or a path starting with ~/. Check \(pattern)")
+            try require(pattern.lowercased().contains("claude"), "Each targets.cli.pathPatterns entry must contain claude to avoid matching unrelated programs. Check \(pattern)")
         }
         try require(cli.nodeScriptMarkers.allSatisfy { $0.lowercased().contains("claude") },
-                    "targets.cli.nodeScriptMarkers 每一项都必须包含 claude")
-        try require(!cli.enabled || !(cli.pathPatterns.isEmpty && cli.nodeScriptMarkers.isEmpty), "targets.cli 已启用，但没有任何匹配条件")
-        try require(browsers.pathPatterns.allSatisfy { !$0.isEmpty }, "targets.browsers.pathPatterns 不能包含空字符串")
+                    "Each targets.cli.nodeScriptMarkers entry must contain claude")
+        try require(!cli.enabled || !(cli.pathPatterns.isEmpty && cli.nodeScriptMarkers.isEmpty), "targets.cli is enabled but has no matching criteria")
+        try require(browsers.pathPatterns.allSatisfy { !$0.isEmpty }, "targets.browsers.pathPatterns cannot contain empty strings")
     }
 }
 
@@ -265,8 +265,8 @@ struct LogSettings: Codable {
         keepFiles = try c.decodeIfPresent(Int.self, forKey: .keepFiles) ?? keepFiles
     }
     func validate() throws {
-        try require((65_536...104_857_600).contains(maxBytes), "log.maxBytes 必须在 65536–104857600 之间")
-        try require((1...9).contains(keepFiles), "log.keepFiles 必须在 1–9 之间")
+        try require((65_536...104_857_600).contains(maxBytes), "log.maxBytes must be between 65536 and 104857600")
+        try require((1...9).contains(keepFiles), "log.keepFiles must be between 1 and 9")
     }
 }
 
@@ -296,15 +296,15 @@ struct Settings: Codable {
     }
 
     func validate() throws {
-        try require(socketPath == "auto" || socketPath.hasPrefix("/"), "socketPath 必须是 auto 或绝对路径")
+        try require(socketPath == "auto" || socketPath.hasPrefix("/"), "socketPath must be auto or an absolute path")
         try require((1...64).contains(protectedDomains.count) && Set(protectedDomains).count == protectedDomains.count,
-                    "protectedDomains 需要 1–64 个不重复的域名")
+                    "protectedDomains must contain 1 to 64 unique domains")
         for domain in protectedDomains {
             try require(domain.range(of: "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9-]{2,}$", options: .regularExpression) != nil,
-                        "protectedDomains 中的域名无效：\(domain)")
+                        "Invalid domain in protectedDomains — \(domain)")
         }
-        try require(connectivity.isValid, "connectivity 设置无效")
-        guard let pinnedProxy else { throw ConfigurationError("缺少有效的 pinnedProxy，无法核验专用入口和策略组") }
+        try require(connectivity.isValid, "Invalid connectivity settings")
+        guard let pinnedProxy else { throw ConfigurationError("Guard needs a valid pinnedProxy to verify the dedicated listener and proxy group") }
         try pinnedProxy.validate()
         try thresholds.validate()
         try action.validate()
@@ -315,13 +315,13 @@ struct Settings: Codable {
     static func parse(_ data: Data) throws -> Settings {
         let settings: Settings
         do { settings = try JSONDecoder().decode(Settings.self, from: data) }
-        catch let error as DecodingError { throw ConfigurationError("settings.json 解析失败：\(describe(error))") }
+        catch let error as DecodingError { throw ConfigurationError("Could not parse settings.json. \(describe(error))") }
         try settings.validate()
         return settings
     }
 
     static func load(path: String) throws -> Settings {
-        guard let data = FileManager.default.contents(atPath: path) else { throw ConfigurationError("无法读取 \(path)") }
+        guard let data = FileManager.default.contents(atPath: path) else { throw ConfigurationError("Could not read \(path)") }
         return try parse(data)
     }
 
@@ -330,10 +330,10 @@ struct Settings: Codable {
             context.codingPath.map(\.stringValue).joined(separator: ".")
         }
         switch error {
-        case .keyNotFound(let key, let context): return "缺少字段 \((context.codingPath + [key]).map(\.stringValue).joined(separator: "."))"
-        case .typeMismatch(_, let context), .valueNotFound(_, let context): return "字段 \(place(context)) 的类型不正确"
-        case .dataCorrupted(let context): return context.codingPath.isEmpty ? "不是有效的 JSON" : "字段 \(place(context)) 的值无效"
-        @unknown default: return "格式错误"
+        case .keyNotFound(let key, let context): return "Missing field \((context.codingPath + [key]).map(\.stringValue).joined(separator: "."))"
+        case .typeMismatch(_, let context), .valueNotFound(_, let context): return "Incorrect type for \(place(context))"
+        case .dataCorrupted(let context): return context.codingPath.isEmpty ? "Invalid JSON" : "Invalid value for \(place(context))"
+        @unknown default: return "Invalid format"
         }
     }
 

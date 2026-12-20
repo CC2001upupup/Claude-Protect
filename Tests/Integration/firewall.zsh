@@ -1,8 +1,8 @@
 #!/bin/zsh
-# 用替身命令检查防火墙脚本的流程。不需要管理员权限，不碰真实 PF。
-# 这里通过不代表 macOS 的 PF 真的能拦住流量，那要靠 Tests/Firewall/p2-0.zsh 实测。
+# Exercise the firewall with stand-in commands, without privileges or changes to the running PF instance.
+# Passing here does not prove that PF blocks live traffic. That requires Tests/Firewall/p2-0.zsh.
 set -euo pipefail
-(( EUID != 0 )) || { print -u2 '请不要用 root 运行离线测试。'; exit 1; }
+(( EUID != 0 )) || { print -u2 'Run the offline tests as a regular user.'; exit 1; }
 root="${0:A:h:h:h}"
 tool="$root/firewall/claude-guard-firewall"
 work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/claude-guard-fw-test.XXXXXXXX")
@@ -25,7 +25,7 @@ case "$*" in
     '-X 12345') rm -f "$d/enabled" ;;
     '-k 0.0.0.0/0 -k 160.79.104.0/23'|'-k ::/0 -k 2607:6bc0::/48'|'-k 0.0.0.0/0 -k 192.0.2.10'|'-k ::/0 -k 2001:db8::10') [[ ! -e "$d/fail-states" ]] ;;
     '-s info') [[ -e "$d/enabled" ]] && print 'Status: Enabled for 0 days' || print 'Status: Disabled' ;;
-    *) print -u2 "意外的 pfctl 调用：$*"; print -r -- "$*" >> "$d/unexpected"; exit 9 ;;
+    *) print -u2 "Unexpected pfctl invocation: $*"; print -r -- "$*" >> "$d/unexpected"; exit 9 ;;
 esac
 S
 cat > "$work/netstat" <<'S'
@@ -54,7 +54,7 @@ case "$1" in
 esac
 S
 chmod +x "$work/pfctl" "$work/ifconfig" "$work/netstat" "$work/launchctl"
-# 经 TUN 的连接和代理节点连接都是正常情况。
+# Connections via TUN and connections to proxy nodes are expected.
 clean='tcp4 0 0 198.18.0.1.5000 160.79.104.10.443 ESTABLISHED
 tcp4 0 0 192.168.1.2.5001 203.0.113.9.443 ESTABLISHED
 tcp4 0 0 172.19.0.1.5005 160.79.104.10.443 ESTABLISHED
@@ -64,70 +64,71 @@ tcp4 0 0 192.168.1.2.5002 160.79.106.10.443 ESTABLISHED'
 print -r -- "$clean" > "$work/connections"
 
 count=0
-expect() { count=$((count + 1)); if ! eval "$2"; then print -u2 "失败：$1"; exit 1; fi; }
-refuse() { count=$((count + 1)); if "$tool" "${@:2}" >/dev/null 2>&1; then print -u2 "失败：$1"; exit 1; fi; }
+expect() { count=$((count + 1)); if ! eval "$2"; then print -u2 "FAIL $1"; exit 1; fi; }
+refuse() { count=$((count + 1)); if "$tool" "${@:2}" >/dev/null 2>&1; then print -u2 "FAIL $1"; exit 1; fi; }
 gone='[[ ! -e "$work/loaded" && ! -e "$work/enabled" && ! -s "$work/var/run/claude-guard-firewall.token" ]]'
 
 "$tool" rules > "$work/rules"
 /sbin/pfctl -nvf "$work/rules" > "$work/parsed" 2>/dev/null
-expect '规则能解析，且只有 block' '[[ $(grep -c "^block" "$work/parsed") == $(grep -vc "^table\|^$" "$work/parsed") ]]'
-expect '不涉及 utun 和 lo0' '! grep -qE "utun|lo0" "$work/parsed"'
-expect '覆盖 en1 与后插的 en31' 'grep -q "on en1 " "$work/parsed" && grep -q "on en31 " "$work/parsed"'
-expect '只有两个网段' 'grep -q "{ 160.79.104.0/23 2607:6bc0::/48 }" "$work/parsed"'
+expect 'The rule file parses and contains only block rules' '[[ $(grep -c "^block" "$work/parsed") == $(grep -vc "^table\|^$" "$work/parsed") ]]'
+expect 'Excludes utun and lo0' '! grep -qE "utun|lo0" "$work/parsed"'
+expect 'Covers en1 and a later en31 adapter' 'grep -q "on en1 " "$work/parsed" && grep -q "on en31 " "$work/parsed"'
+expect 'Contains only the two expected ranges' 'grep -q "{ 160.79.104.0/23 2607:6bc0::/48 }" "$work/parsed"'
 
-expect 'check 不装载' '"$tool" check >/dev/null && [[ ! -e "$work/loaded" ]]'
+expect 'Check validates without loading rules' '"$tool" check >/dev/null && [[ ! -e "$work/loaded" ]]'
 for line in 'tcp4 0 0 192.168.1.2.5003 160.79.105.10.443 ESTABLISHED' 'tcp6 0 0 2001:db8::1.5004 2607:6bc0::10.443 ESTABLISHED' \
             'tcp4 0 0 172.19.0.9.5008 160.79.104.10.443 ESTABLISHED'; do
     print -r -- "$clean"$'\n'"$line" > "$work/connections"
-    refuse '有直连时 check 要失败' check
-    refuse '有直连时拒绝装载' on
-    expect '拒绝后没有残留' "$gone"
+    refuse 'Direct traffic fails the check' check
+    refuse 'Direct traffic prevents loading rules' on
+    expect 'Refusal leaves no changes' "$gone"
 done
 print -r -- "$clean" > "$work/connections"
 
 "$tool" on >/dev/null
-expect '装载后状态正常' '"$tool" status >/dev/null'
+expect 'Status is active after loading' '"$tool" status >/dev/null'
+expect 'Status reports a numeric block count' '"$tool" status | grep -Eq "^Blocked packets: [0-9]+$"'
 "$tool" on >/dev/null; "$tool" ensure
-expect '重复装载只取一次令牌' '[[ $(grep -c "^-E" "$work/calls") == 1 ]]'
+expect 'Repeated loads acquire only one token' '[[ $(grep -c "^-E" "$work/calls") == 1 ]]'
 rm "$work/loaded"; "$tool" ensure
-expect '规则被清掉后能补回' '"$tool" status >/dev/null'
-expect '只清除发往 Claude 网段的旧状态' '[[ $(grep "^-k" "$work/calls" | sort -u | wc -l) -eq 2 ]]'
-refuse '正式规则生效时不能进测试模式' test 192.0.2.10
-expect '拒绝测试后正式规则还在' 'grep -q "160.79.104.0/23" "$work/loaded" && "$tool" status >/dev/null'
+expect 'Restore rules after an external flush' '"$tool" status >/dev/null'
+expect 'Clear old states only for the Claude address ranges' '[[ $(grep "^-k" "$work/calls" | sort -u | wc -l) -eq 2 ]]'
+refuse 'Refuse test mode while the regular rules are active' test 192.0.2.10
+expect 'Preserve regular rules after refusing test mode' 'grep -q "160.79.104.0/23" "$work/loaded" && "$tool" status >/dev/null'
 for command in ensure on; do
-    # 其他程序用 pfctl -d 停用了 PF，令牌文件还在。
+    # Another program disabled PF with pfctl -d and left the token file behind.
     rm "$work/enabled"; : > "$work/calls"; "$tool" "$command" >/dev/null
-    expect "PF 被外部停用后，$command 一次就能恢复" '"$tool" status >/dev/null && [[ $(grep -c "^-E" "$work/calls") == 1 ]] && grep -qx -- "-X 12345" "$work/calls"'
+    expect "A single $command recovers from external PF shutdown" '"$tool" status >/dev/null && [[ $(grep -c "^-E" "$work/calls") == 1 ]] && grep -qx -- "-X 12345" "$work/calls"'
 done
 "$tool" off >/dev/null; "$tool" off >/dev/null
-expect '撤销干净，可重复执行' "$gone"
-refuse '撤销后 status 报未生效' status
+expect 'Removal is complete and idempotent' "$gone"
+refuse 'Status reports inactive after removal' status
 
-touch "$work/fail-enable"; refuse 'PF 启用失败要报错' on; rm "$work/fail-enable"
-expect '启用失败后没有残留' "$gone"
-touch "$work/fail-load"; refuse '装载失败要报错' on; rm "$work/fail-load"
-expect '装载失败后没有残留' "$gone"
+touch "$work/fail-enable"; refuse 'Report errors when PF cannot start' on; rm "$work/fail-enable"
+expect 'Clean up after PF activation fails' "$gone"
+touch "$work/fail-load"; refuse 'Report rule loading errors' on; rm "$work/fail-load"
+expect 'Clean up after loading fails' "$gone"
 
 touch "$work/fail-states"
-expect '旧状态清不掉时保留规则并提醒' '[[ "$("$tool" on 2>&1)" == *没能清除* ]] && "$tool" status >/dev/null'
+expect 'Keep rules and warn when stale states cannot be removed' '[[ "$("$tool" on 2>&1)" == *"could not clear"* ]] && "$tool" status >/dev/null'
 rm "$work/fail-states"; "$tool" off >/dev/null
 
-refuse '测试地址不能是网段' test 0.0.0.0/0
-refuse '测试地址不能注入规则' test '1.1.1.1 } pass all'
-refuse '测试需要地址' test
+refuse 'Reject address ranges in test mode' test 0.0.0.0/0
+refuse 'Prevent rule injection through test addresses' test '1.1.1.1 } pass all'
+refuse 'Test mode requires an address' test
 "$tool" test 192.0.2.10 2001:db8::10 >/dev/null
-expect '测试规则不含 Claude 网段' 'grep -q "192.0.2.10" "$work/loaded" && ! grep -q "160.79" "$work/loaded"'
+expect 'Test rules exclude Claude ranges' 'grep -q "192.0.2.10" "$work/loaded" && ! grep -q "160.79" "$work/loaded"'
 "$tool" off >/dev/null
 
 directory="$work/Library/Application Support/ClaudeGuardFirewall"
 daemon="$work/Library/LaunchDaemons/local.claude-guard.firewall.plist"
 "$tool" install >/dev/null
-expect '安装完整' '[[ -x "$directory/claude-guard-firewall" && -e "$work/service" ]] && /usr/bin/plutil -lint -s "$daemon" && "$tool" status >/dev/null'
-refuse '不重复安装' install
-refuse '安装后不能进测试模式' test 192.0.2.10
+expect 'Install all files' '[[ -x "$directory/claude-guard-firewall" && -e "$work/service" ]] && /usr/bin/plutil -lint -s "$daemon" && "$tool" status >/dev/null'
+refuse 'Reject a second installation' install
+refuse 'Reject test mode after installation' test 192.0.2.10
 "$tool" uninstall >/dev/null
-expect '卸载干净' "$gone"' && [[ ! -e "$directory" && ! -e "$daemon" && ! -e "$work/service" ]]'
-touch "$work/fail-bootstrap"; refuse '服务启动失败要报错' install
-expect '安装失败后全部撤销' "$gone"' && [[ ! -e "$directory" && ! -e "$daemon" ]]'
-expect '没有全局清理类调用' '[[ ! -e "$work/unexpected" ]]'
-print -r -- "防火墙离线测试通过：$count 项。"
+expect 'Uninstall all files' "$gone"' && [[ ! -e "$directory" && ! -e "$daemon" && ! -e "$work/service" ]]'
+touch "$work/fail-bootstrap"; refuse 'Report service startup failures' install
+expect 'Roll back a failed installation' "$gone"' && [[ ! -e "$directory" && ! -e "$daemon" ]]'
+expect 'Never flush global state' '[[ ! -e "$work/unexpected" ]]'
+print -r -- "PASS offline firewall ($count cases)"

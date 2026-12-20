@@ -17,8 +17,8 @@
 
 - `Sources/GuardCore/` & `Sources/claude-proxy-guard/`: SwiftPM guard daemon and CLI (`GuardCore` library + executable).
 - `Claude-Clash/`: Clash Verge extension script (`clash-verge.js`), prompts, and Node tests (`test/rules.test.cjs`).
-- `firewall/`: Experimental narrow PF firewall (`claude-guard-firewall`, `README.md`) — kept decoupled from `安装.command` until live verification completes.
-- `lib/common.zsh`, `安装.command`, `卸载.command`, `查看状态.command`: macOS install/upgrade/uninstall/status scripts.
+- `firewall/`: Experimental narrow PF firewall (`claude-guard-firewall`, `README.md`) — kept decoupled from `Install.command` until live verification completes.
+- `lib/common.zsh`, `Install.command`, `Uninstall.command`, `Status.command`: macOS install/upgrade/uninstall/status scripts.
 - `Tests/GuardCoreTests/`: Swift Testing unit tests and fixtures.
 - `Tests/Integration/`: Offline/isolated integration tests (`preflight.zsh`, `firewall.zsh`, `mihomo.py`).
 - `Tests/Firewall/`: Manual live PF verification scripts (outputs go to `Tests/Firewall/logs/`).

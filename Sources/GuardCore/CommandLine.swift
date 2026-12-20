@@ -5,13 +5,13 @@ let guardVersion = "2.0.0"
 
 public enum GuardCLI {
     static let usage = """
-    用法：claude-proxy-guard --config 路径 [选项]
-      --status                 输出一次即时检查结果（JSON），不采取任何动作
-      --dry-run                持续监测并写到标准输出，只记录将要执行的动作
-      --validate-config        只校验配置文件
-      --print-merged-settings  输出补全新默认值后的配置
-      --self-test              运行内置自测
-      --version                显示版本
+    Usage: claude-proxy-guard --config PATH [OPTIONS]
+      --status                 Print one JSON snapshot without taking action
+      --dry-run                Monitor continuously and print proposed actions to stdout
+      --validate-config        Validate the configuration and exit
+      --print-merged-settings  Print the configuration with missing defaults filled in
+      --self-test              Run the built-in tests
+      --version                Print the version
     """
 
     public static func main() {
@@ -22,27 +22,27 @@ public enum GuardCLI {
         while index < args.count {
             let argument = args[index]
             if argument == "--config" {
-                guard args.indices.contains(index + 1) else { fail("--config 缺少路径") }
+                guard args.indices.contains(index + 1) else { fail("--config requires a path") }
                 configPath = args[index + 1]
                 index += 2
                 continue
             }
             // A mistyped --dry-run must never start a guard that enforces.
             guard ["--status", "--dry-run", "--validate-config", "--print-merged-settings", "--self-test", "--version", "--help"]
-                .contains(argument) else { fail("未知参数：\(argument)\n\(usage)") }
+                .contains(argument) else { fail("Unknown argument \(argument)\n\(usage)") }
             options.insert(argument)
             index += 1
         }
         if options.contains("--help") { print(usage); exit(0) }
         if options.contains("--version") { print("Claude-Guard \(guardVersion)"); exit(0) }
         if options.contains("--self-test") { exit(SelfTest.run() ? 0 : 1) }
-        guard let configPath else { fail("请用 --config 指定 settings.json") }
+        guard let configPath else { fail("Specify the path to settings.json with --config") }
         let settings: Settings
-        do { settings = try Settings.load(path: configPath) } catch { fail("配置无效：\(error)") }
-        if options.contains("--validate-config") { print("配置有效"); exit(0) }
+        do { settings = try Settings.load(path: configPath) } catch { fail("Invalid configuration. \(error)") }
+        if options.contains("--validate-config") { print("Configuration is valid"); exit(0) }
         if options.contains("--print-merged-settings") {
             guard let data = FileManager.default.contents(atPath: configPath),
-                  let merged = try? mergedSettings(data) else { fail("无法合并配置") }
+                  let merged = try? mergedSettings(data) else { fail("Could not merge the settings") }
             print(String(decoding: merged, as: UTF8.self))
             exit(0)
         }
@@ -73,7 +73,7 @@ func mergedSettings(_ data: Data) throws -> Data {
     let settings = try Settings.parse(data)
     guard let original = try JSONSerialization.jsonObject(with: data) as? [String: Any],
           let complete = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any]
-    else { throw ConfigurationError("settings.json 不是有效的 JSON 对象") }
+    else { throw ConfigurationError("settings.json must contain a JSON object") }
     let builtInLists: Set<String> = ["protectedDomains", "pathPatterns", "nodeScriptMarkers"]
     func merge(_ old: [String: Any], _ new: [String: Any]) -> [String: Any] {
         var result = old
@@ -104,9 +104,9 @@ func pinnedPortStatus(_ s: Snapshot, pin: PinnedProxy) -> [String: Any] {
     if let evidence = s.bindingEvidence {
         status["lastObservedAt"] = timestamp(evidence.observedAt)
         status["observedSelection"] = evidence.selection
-        status["note"] = "绑定证据来自最近一次观察。若同一内核进程发生未识别的热重载，该证据可能失效"
+        status["note"] = "Binding was verified on the last observed connection. An undetected hot reload in the same core process can invalidate that evidence."
     } else if s.listenerCheck == .awaiting {
-        status["note"] = "仅静态配置与端口归属通过，待首条专用入口连接证实绑定。本命令只看当前连接，后台守护的观察记录在日志中"
+        status["note"] = "Static checks and port ownership passed. A connection through the dedicated listener is still needed to verify its binding. This command sees only current connections. Check the daemon log for earlier observations."
     }
     return status
 }
@@ -120,7 +120,7 @@ func systemPathStatus(_ s: Snapshot, settings: Settings) -> [String: Any] {
         "tun": s.tun, "tunDevice": s.tunDevice ?? "", "systemProxy": s.systemProxy,
         "rules": rulesProblem ? (s.pinnedIssue == .pinUnverified ? "unknown" : "invalid") : (checked ? "static-check-passed" : "not-checked"),
         "guarantee": "monitored-only-no-preblock",
-        "note": "Guard 检测到异常后才能退出 Claude，对浏览器只提醒。切到直连或全局模式时，经系统代理或 TUN 的连接可能绕过专用组"
+        "note": "Guard can quit Claude only after detecting a problem. It only warns for browsers. In Direct or Global mode, system proxy or TUN traffic may bypass the dedicated group."
     ]
 }
 

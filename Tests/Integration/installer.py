@@ -20,7 +20,7 @@ import setup_ads as ads
 import setup_clash as clash
 from setup_clash import GROUP, SetupError, json_bytes
 
-NODES = ["测试-01-主", "测试-01-备"]
+NODES = ["Test-01-主", "Test-01-备"]
 EXTENSION = """var local = "kept";
 function main(config, profileName) {
   config.custom = local + profileName;
@@ -211,11 +211,21 @@ items:
         self.assertEqual(clash.eligible_nodes(cfg, {**self.core.proxies(), "D": {"type": "Vless"}}), NODES[1:])
         for choice in ["0", "1,1", "1,3", "1,2,3", "1;", "-1", ""]:
             with self.assertRaises(SetupError):
-                clash.read_selection(choice, NODES + ["测试-02-备"])
+                clash.read_selection(choice, NODES + ["Test-02-备"])
         self.assertEqual(clash.read_selection("2,1", NODES), NODES[::-1])
         self.core.config["tun"]["enable"] = False
         with self.assertRaises(SetupError):
             install.Installation(self.home, self.core)
+
+    def test_pair_names_stay_exact_across_languages(self):
+        pair = ["Test-01-primary", "Test-01-backup"]
+        self.assertEqual(clash.read_selection("1,2", pair), pair)
+        self.assertEqual(clash.read_selection("2,1", pair), pair[::-1])
+        self.assertEqual(clash.read_selection("1，2", NODES), NODES)
+        self.assertEqual(clash.read_selection("1", ["Custom node"]), ["Custom node"])
+        for second in (NODES[1], "Test-02-backup", "Test-01-primary", "Other-01-backup"):
+            with self.assertRaises(SetupError):
+                clash.read_selection("1,2", [pair[0], second])
 
     def test_unowned_or_edited_extension_not_replaced(self):
         template = clash.template_for(NODES, 17897)
@@ -291,7 +301,7 @@ items:
 
     def test_v120_literal_settings_and_line_endings(self):
         custom = V120.replace(" = [];", """ = [
-  "A, B", 'C [D]', "引号\\"",
+  "A, B", 'C [D]', "quote\\"",
 ];""", 1).replace("CLAUDE_PORT = 17897", "CLAUDE_PORT=18999")
         for source in [V120, custom, "\ufeff" + custom.replace("\n", "\r\n").rstrip()]:
             self.assertEqual(clash.original_extension(source), ("", True))
@@ -350,7 +360,7 @@ items:
             build = mocks.enter_context(patch.object(install, "build_guard"))
             mocks.enter_context(patch.object(sys, "stdin", io.StringIO("1\nn\n")))
             self.assertEqual(install.main(["--plan"]), 0)
-            with self.assertRaisesRegex(SetupError, "取消"):
+            with self.assertRaisesRegex(SetupError, "Canceled"):
                 install.main(["--auto", "--ads-id", "mock"])
             build.assert_not_called()
         self.assertEqual(self.core.calls, [])
@@ -434,15 +444,20 @@ items:
         stage = self.home / "prepared"
         stage.mkdir(mode=0o700)
         env = dict(os.environ, HOME=str(self.home), TMPDIR=str(self.work), FAKE_BIN=str(stage))
-        for filename in ["安装.command", "lib/common.zsh"]:
+        for filename in ["Install.command", "Status.command", "Uninstall.command", "lib/common.zsh"]:
+            if filename.endswith(".command"):
+                self.assertTrue(os.access(ROOT / filename, os.X_OK), filename)
             text = (ROOT / filename).read_text().replace("/bin/launchctl", '"$FAKE_BIN/launchctl"')
             text = text.replace("/usr/bin/codesign", '"$FAKE_BIN/codesign"')
             self.assertNotIn("/bin/launchctl", text)
             (package / filename).write_text(text)
         (package / "VERSION").write_text("Claude-Guard 2.0.0\n")
         (lib / "auto_install.py").write_text('print("auto-dispatch")\n')
-        cmd = ["/bin/zsh", "-f", str(package / "安装.command")]
+        cmd = ["/bin/zsh", "-f", str(package / "Install.command")]
         self.assertIn("auto-dispatch", subprocess.check_output(cmd, env=env, text=True))
+        invalid = subprocess.run(cmd + ["--reset-settings"], env=env, capture_output=True, text=True)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn("--reset-settings requires --upgrade", invalid.stderr)
         (stage / "codesign").write_text("#!/bin/zsh\nexit 0\n")
         (stage / "launchctl").write_text("""#!/bin/zsh
 marker="$FAKE_BIN/running"
@@ -499,6 +514,15 @@ esac
         self.assertEqual((guard / "settings.json").read_bytes(), settings)
         self.assertEqual((guard / "settings.json.bak").read_text(), "previous backup")
         self.assertTrue(agent.exists() and (stage / "running").exists())
+        self.assertIn("Status.command", third.stderr)
+        (stage / "fail").unlink()
+        status = subprocess.check_output(["/bin/zsh", "-f", str(package / "Status.command")], env=env, text=True)
+        self.assertIn("configured-awaiting-connection", status)
+        uninstall = ["/bin/zsh", "-f", str(package / "Uninstall.command")]
+        removed = subprocess.check_output(uninstall, env=env, text=True)
+        self.assertIn("ClaudeProxyGuard-disabled-", removed)
+        self.assertFalse(agent.exists() or guard.exists() or (stage / "running").exists())
+        self.assertIn("not installed", subprocess.check_output(uninstall, env=env, text=True))
 
 
 class FakeAds:
@@ -547,8 +571,8 @@ class AdsTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), patch.object(ads.sys.stdin, "isatty", return_value=False):
             self.assertEqual(ads.run("fixture", 50325, 17897, None), 2)
-        self.assertIn("使用 AdsPower 必做", out.getvalue())
-        self.assertIn("没有验证", out.getvalue())
+        self.assertIn("Required for AdsPower users", out.getvalue())
+        self.assertIn("has not verified the public exit IP", out.getvalue())
 
 
 if __name__ == "__main__":

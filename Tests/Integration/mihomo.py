@@ -270,7 +270,7 @@ def run(work, primary, backup, direct_sink):
         check("client closed, nothing changed", "protected", "verified-by-connection")
         choose("REJECT")
         offline = check("REJECT after evidence", "protected-offline", "verified-by-connection")
-        assert "热重载" in offline["port"]["note"]
+        assert "hot reload" in offline["port"]["note"]
         choose("backup")
         check("switched node", "configured-awaiting-connection", "awaiting-connection")
         client = request("SOCKS5")

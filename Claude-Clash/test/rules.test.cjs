@@ -92,7 +92,7 @@ test('A missing primary never promotes a backup to the default selection', () =>
 test('A port collision is reported before changing any rules', () => {
   const f=fixture();
   f['mixed-port']=17897;
-  assert.throws(() => apply(f,['A']),/端口/);
+  assert.throws(() => apply(f,['A']),/dedicated port is in use/);
   assert.deepEqual(f.rules, fixture().rules);
 });
 test('Terminal installs of Claude Code use the pinned group and never UDP', () => {

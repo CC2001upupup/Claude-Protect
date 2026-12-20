@@ -6,7 +6,7 @@ enum SelfTest {
     static func run() -> Bool {
         var failures = 0
         func check(_ name: String, _ passed: Bool) {
-            print("\(passed ? "通过" : "失败")：\(name)")
+            print("\(passed ? "PASS" : "FAIL") \(name)")
             if !passed { failures += 1 }
         }
         let pin = PinnedProxy(port: 17897, group: "Pinned", allowedNodes: ["main"])
@@ -14,7 +14,7 @@ enum SelfTest {
             ["Pinned": ["type": "Selector", "all": ["REJECT", "main"], "now": now],
              "main": ["type": "Vless"], "REJECT": ["type": "Reject"], "DIRECT": ["type": "Direct"]]
         }
-        check("专用组选择", verifiedSelection(pin, proxies: proxies(now: "main")) == "main" &&
+        check("Dedicated group selection", verifiedSelection(pin, proxies: proxies(now: "main")) == "main" &&
             verifiedSelection(pin, proxies: proxies(now: "DIRECT")) == nil)
 
         let domains = defaultProtectedDomains
@@ -25,18 +25,18 @@ enum SelfTest {
         func verdict(_ rules: [[String: Any]]) -> RuleVerdict { RuleMatcher(rules).verdict(domains: domains, group: "Pinned", processes: none) }
         var opaqueRejected = false
         if case .unverifiable = verdict(opaque + good) { opaqueRejected = true }
-        check("分流规则模拟", verdict(unrelated + good) == .pinned && opaqueRejected && verdict([]) != .pinned)
+        check("Routing rule simulation", verdict(unrelated + good) == .pinned && opaqueRejected && verdict([]) != .pinned)
 
         let unsafeUDP = RuleMatcher(good + [["type": "Match", "payload": "", "proxy": "DIRECT"]])
-        check("UDP 直连回退", unsafeUDP.verdict(domains: domains, group: "Pinned", processes: none, skipGroupUDP: true) != .pinned)
-        check("配置缺少专用代理时拒绝启动", (try? Settings.parse(Data("{}".utf8))) == nil)
+        check("UDP fallback to DIRECT", unsafeUDP.verdict(domains: domains, group: "Pinned", processes: none, skipGroupUDP: true) != .pinned)
+        check("Refuse to start without a dedicated proxy configuration", (try? Settings.parse(Data("{}".utf8))) == nil)
 
         let on = Snapshot(clashRunning: true, coreAvailable: true, directMode: false, systemProxy: false, tun: true)
         var off = on, direct = on, closed = on
         off.tun = false
         direct.directMode = true
         closed.clashRunning = false
-        check("状态判断", decide(on, policy: .tun) == .healthy && decide(off, policy: .tun) == .tunOff &&
+        check("Protection decisions", decide(on, policy: .tun) == .healthy && decide(off, policy: .tun) == .tunOff &&
             decide(direct, policy: .tun) == .direct && decide(closed, policy: .tun) == .clashClosed)
 
         var planner = ActionPlanner()
@@ -45,12 +45,12 @@ enum SelfTest {
             planner.next(decision: decision, immediate: decision.isImmediate, verified: !decision.shouldTerminate,
                          hasTargets: true, settings: action, now: now)
         }
-        check("倒计时与立即退出", step(.pinPort, 0) == .warn(seconds: 10) && step(.healthy, 5) == .recovered &&
+        check("Countdown and immediate quit", step(.pinPort, 0) == .warn(seconds: 10) && step(.healthy, 5) == .recovered &&
             step(.pinPort, 6) == .warn(seconds: 10) && step(.pinPort, 16) == .terminate && step(.tunOff, 17) == .terminate)
 
-        check("内核进程识别", executablePath(for: getpid()).map {
+        check("Core process identification", executablePath(for: getpid()).map {
             ApplicationProcessMonitor(expectedPaths: [$0]).isRunning() } == true && processOwner(getpid()) == getuid())
-        check("系统监听表可读", kernelListeners() != nil || listenerTable() != nil)
+        check("System listener table access", kernelListeners() != nil || listenerTable() != nil)
         return failures == 0
     }
 }

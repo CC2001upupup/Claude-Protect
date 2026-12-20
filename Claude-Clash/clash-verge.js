@@ -1,7 +1,7 @@
-// Clash Verge Rev 扩展脚本，配套 Claude-Guard 2.0.0。
-// 只在本机副本填写节点全名。名单为空或找不到合格节点时，专用组只剩 REJECT。
+// Clash Verge Rev extension for Claude-Guard 2.0.0.
+// Enter exact node names in your local copy only. If no eligible node matches, the group contains only REJECT.
 var CLAUDE_NODE_NAMES = [];
-// 允许的节点协议，小写。增加协议时同步修改 settings.json 的 pinnedProxy.allowedNodeTypes。
+// Use lowercase protocol names. Keep pinnedProxy.allowedNodeTypes in settings.json in sync.
 var CLAUDE_NODE_TYPES = ["vless"];
 var CLAUDE_PORT = 17897;
 var CLAUDE_GROUP = "CLAUDE_PROXY_OR_BLOCK";
@@ -12,10 +12,10 @@ var CLAUDE_DOMAINS = [
   "claudeusercontent.com", "claudemcpcontent.com", "claudemcpclient.com",
   "claude.app", "claude.dev", "clau.de"
 ];
-// Claude 进程访问这些地址时直连，本地 MCP 等服务才能使用。不影响其他程序。
+// Let Claude processes reach local services such as MCP directly. Other processes keep their existing rules.
 var CLAUDE_LAN = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"];
-// Desktop、内置 Claude Code 和终端安装的 Claude Code。
-// 原生安装的程序以版本号命名，只能按路径识别。npm 版以 node 运行，由域名规则覆盖。
+// Match Desktop, its bundled Claude Code and standalone Claude Code installations.
+// Versioned native binaries require path matching. The npm package runs as Node and relies on domain rules.
 var CLAUDE_PROCESSES = [
   "PROCESS-NAME,Claude",
   "PROCESS-NAME,Claude Helper",
@@ -45,20 +45,20 @@ function claudeEligibleNodes(proxies, groups) {
 }
 
 function claudeRules() {
-  // 这些规则约束从系统代理和 TUN 进入的流量，只在规则模式下有效。
-  // 专用入口直接绑定策略组，不经过规则表。
+  // These rules cover system proxy and TUN traffic in Rule mode.
+  // The dedicated listener binds directly to its group and skips the rule table.
   var rules = [];
   CLAUDE_DOMAINS.forEach(function (domain) {
     rules.push("DOMAIN-SUFFIX," + domain + "," + CLAUDE_GROUP);
   });
 
-  // 策略组禁用 UDP。Mihomo 在节点不支持 UDP 时可继续向下匹配。
-  // 再次命中相同域名即拒绝，避免落入订阅的 DIRECT 或 MATCH。
+  // This group disables UDP. Mihomo may try later rules if the node cannot handle UDP.
+  // Reject matching UDP traffic before it reaches a profile's DIRECT or MATCH rules.
   CLAUDE_DOMAINS.forEach(function (domain) {
     rules.push("AND,((NETWORK,udp),(DOMAIN-SUFFIX," + domain + ")),REJECT");
   });
 
-  // 局域网例外只对 Claude 进程生效，须排在下面的进程规则之前。
+  // Local network exceptions apply only to Claude processes and must precede the process rules below.
   function any(items) {
     return "(OR,(" + items.map(function (item) { return "(" + item + ")"; }).join(",") + "))";
   }
@@ -79,19 +79,19 @@ function applyClaudeProtection(config) {
   var listeners = config.listeners || [];
   var rules = config.rules || [];
   if (![proxies, groups, listeners, rules].every(Array.isArray)) {
-    throw new Error("请先核对订阅结构，代理、组、监听器与规则都应为列表。");
+    throw new Error("Check the profile format. Proxies, groups, listeners and rules must all be arrays.");
   }
   if (typeof CLAUDE_PORT !== "number" || CLAUDE_PORT % 1 !== 0 || CLAUDE_PORT < 1 || CLAUDE_PORT > 65535) {
-    throw new Error("CLAUDE_PORT 应为 1 到 65535 之间的整数。");
+    throw new Error("CLAUDE_PORT must be an integer between 1 and 65535.");
   }
   if (proxies.some(function (node) { return node.name === CLAUDE_GROUP; })) {
-    throw new Error("已有同名节点，请先解决与 Claude 专用组的名称冲突。");
+    throw new Error("A node already uses the dedicated Claude group name. Resolve the name conflict first.");
   }
   var ports = ["port", "socks-port", "mixed-port", "redir-port", "tproxy-port"];
   var otherListeners = listeners.filter(function (item) { return item.name !== CLAUDE_LISTENER; });
   if (ports.some(function (key) { return Number(config[key]) === CLAUDE_PORT; }) ||
       otherListeners.some(function (item) { return Number(item.port) === CLAUDE_PORT; })) {
-    throw new Error("专用端口有冲突，请同步调整 Clash、Claude Code 和 Guard 三处端口。");
+    throw new Error("The dedicated port is in use. Set the same free port in Clash, Claude Code and Guard.");
   }
 
   var nodes = claudeEligibleNodes(proxies, groups);
@@ -99,13 +99,13 @@ function applyClaudeProtection(config) {
     name: CLAUDE_GROUP,
     type: "select",
     "disable-udp": true,
-    // 订阅刷新时若原选择丢失，手选组退回首项，必须等用户重新选择。
+    // If a refresh loses the selection, default to REJECT until the user chooses a node.
     proxies: ["REJECT"].concat(nodes)
   };
   config["proxy-groups"] = [selector].concat(groups.filter(function (group) {
     return group.name !== CLAUDE_GROUP;
   }));
-  // proxy 让该入口跳过规则表。切到直连、全局模式或规则丢失时，仍走专用组。
+  // Binding the listener to a proxy group bypasses the rule table, even in Direct or Global mode.
   config.listeners = otherListeners.concat([{
     name: CLAUDE_LISTENER, type: "mixed", listen: "127.0.0.1",
     port: CLAUDE_PORT, udp: false, proxy: CLAUDE_GROUP
@@ -113,7 +113,7 @@ function applyClaudeProtection(config) {
 
   var first = claudeRules();
   config.rules = first.concat(rules.filter(function (rule) {
-    // 同时清理旧版模板留在最终配置里的入口规则。
+    // Remove obsolete inbound rules left by earlier templates.
     return first.indexOf(rule) < 0 && String(rule).indexOf("IN-NAME," + CLAUDE_LISTENER) < 0;
   }));
   config.mode = "rule";
@@ -127,7 +127,7 @@ function applyClaudeProtection(config) {
   });
   dns.enable = true;
   dns["enhanced-mode"] = "fake-ip";
-  // 节点自身的域名要在代理可用之前解析，不能依赖专用组。已有设置保持不变。
+  // Resolve node hostnames before the group is usable. Preserve existing resolvers.
   ["nameserver", "proxy-server-nameserver"].forEach(function (key) {
     if (!Array.isArray(dns[key]) || !dns[key].length) dns[key] = [CLAUDE_BOOTSTRAP_DNS];
   });

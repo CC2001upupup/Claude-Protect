@@ -111,14 +111,14 @@ final class GuardDaemon {
         case .none, .waiting: break
         case .warn(let seconds):
             log("Countdown started seconds=\(seconds) reason=\(decision.rawValue) targets=\(targets.pids.sorted())")
-            notify("\(decision.explanation)。\(targets.summary)将在 \(seconds) 秒后退出，请保存工作；恢复保护会自动取消。")
+            notify("\(decision.explanation). Save your work. Guard will quit \(targets.summary) in \(seconds) seconds unless protection recovers.")
         case .alert:
             log("Alert only reason=\(decision.rawValue) targets=\(targets.pids.sorted())")
-            notify("\(decision.explanation)。当前为仅提醒模式，\(targets.summary)仍在运行，流量可能未受保护。")
+            notify("\(decision.explanation). In alert-only mode, Guard leaves \(targets.summary) running. Traffic may be unprotected.")
         case .recovered:
             log("Protection recovered state=\(decision.rawValue)")
-            let state = protectionVerified ? "检查已恢复通过" : "配置检查已恢复通过，专用入口待下次连接核验"
-            notify(state + (settings.action.mode == .enforce ? "，已取消退出。" : "。"))
+            let state = protectionVerified ? "Checks passed again" : "Configuration checks passed again. Waiting for a connection to verify the dedicated listener"
+            notify(state + (settings.action.mode == .enforce ? ". Scheduled quit canceled." : "."))
         case .terminate: terminate(targets, decision: decision, now: now)
         }
     }
@@ -151,16 +151,16 @@ final class GuardDaemon {
         // Retries run every second; one notification per incident is enough.
         if let last = lastTerminationNotice, last.decision == decision, now - last.at < 10 { return }
         lastTerminationNotice = (decision, now)
-        notify("\(decision.explanation)。已退出\(targets.summary)。")
+        notify("\(decision.explanation). Guard requested that \(targets.summary) quit.")
     }
 
     private func warnAboutBrowsers(_ decision: Decision, now: Double) {
         guard settings.targets.browsers.enabled, decision.shouldTerminate, !latestBrowsers.isEmpty,
               now - browsersSeenAt <= 60, now - lastBrowserNoticeAt >= settings.action.reminderSeconds else { return }
         lastBrowserNoticeAt = now
-        let names = latestBrowsers.sorted().joined(separator: "、")
+        let names = latestBrowsers.sorted().joined(separator: ", ")
         log("Browser notice reason=\(decision.rawValue) browsers=\(latestBrowsers.count)")
-        notify("\(decision.explanation)。\(names)正在访问 Claude 网站，Guard 不会关闭浏览器，请自行关闭相关页面。")
+        notify("\(decision.explanation). Claude connections are open in \(names). Close the affected tabs. Guard will leave the browser open.")
     }
 
     /// A browser's existing connection may still be direct after a rule reload.
@@ -175,8 +175,8 @@ final class GuardDaemon {
         guard !unsafe.isEmpty, changed || now - lastBrowserNoticeAt >= settings.action.reminderSeconds else { return }
         lastBrowserNoticeAt = now
         log("Browser notice reason=unverified-or-unpinned-chain browsers=\(unsafe.count)")
-        let names = unsafe.sorted().joined(separator: "、")
-        notify("\(names) 的 Claude 连接未能确认走专用组。请关闭相关页面并核查分流，Guard 不会关闭浏览器。")
+        let names = unsafe.sorted().joined(separator: ", ")
+        notify("Guard could not verify that Claude connections from \(names) used the dedicated group. Close the affected tabs and check the routing rules. Guard will leave the browser open.")
     }
 
     // MARK: Configuration reload
@@ -200,7 +200,7 @@ final class GuardDaemon {
         let updated: Settings
         do { updated = try Settings.load(path: configPath) } catch {
             log("Configuration rejected, keeping the previous one: \(error)")
-            notify("settings.json 无效，继续使用原配置。\(error)")
+            notify("Invalid settings.json. Keeping the previous settings. \(error)")
             return false
         }
         let sourceChanged = updated.policy != settings.policy || updated.socketPath != settings.socketPath
@@ -311,7 +311,7 @@ final class GuardDaemon {
             lastWarning = sample.warning
             if let warning = sample.warning {
                 log("Warning \(warning)")
-                notify("专用组无法承载 UDP，后续规则未能拦截流量。请恢复模板中的 UDP 拒绝规则。")
+                notify("The dedicated group cannot carry UDP and later rules did not block it. Restore the UDP rejection rules from the template.")
             }
         }
         if base == .offline && localDecision != .offline {

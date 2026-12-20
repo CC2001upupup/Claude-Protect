@@ -1,142 +1,102 @@
-# 完整提示词 · 清理、Clash 与 Guard
+# Full migration prompt
 
-适合换电脑或整套迁移。点下方代码块右上角的复制按钮，把全文交给目标电脑上的 Codex。
+For a new Mac or a complete migration, copy the entire block to Codex on the target computer.
 
 ```text
-请在目标电脑上完成 Claude 本地环境清理、旧代理迁移、Clash 专用分流和 Claude-Guard 联动。
-以保留现有长任务、禁止 Claude 直连为优先。请执行并验收，不要只给出操作建议。
-配套项目 Claude-Protect，Guard 版本为 2.0.0，优先读取随包文件。
-https://github.com/CC2001upupup/Claude-Protect
-尚无本地副本时，先从项目仓库取得原始文件并审阅。VERSION 文件应为“Claude-Guard 2.0.0”，
-v1.2.0 发布页的旧包不适用于本提示词。不要把用户数据提交到仓库。
+Clean up obsolete local Claude data, migrate old proxy settings and configure dedicated Clash routing with Claude-Guard on the target Mac. Preserve long-running tasks and prevent Claude from connecting directly. Apply and verify the approved changes.
 
-先执行第一部分。已有可用环境时，列明哪些清理项没有必要，等我确认清理范围。新电脑没有旧数据时直接进入第二部分。
-若必须等我确认删除或网络切换，等待期间可继续在临时目录准备规则和离线测试。所有不可逆操作都要明确告知影响。
+Use the bundled files for Claude-Protect with Claude-Guard 2.0.0 first.
+https://github.com/CC2001upupup/Claude-Protect/tree/preview
+If you need a local copy, retrieve the source from the project's preview branch and review it first.
+Confirm that VERSION reads "Claude-Guard 2.0.0". The older v1.2.0 release package cannot be used to run this procedure.
+Never commit user data.
 
-第一部分　清理旧环境
+Start with Part 1. On a working machine, identify the cleanup steps you can skip and wait for me to confirm the scope. On a new computer without old data, go straight to Part 2.
+While waiting for confirmation to remove data or switch networks, prepare rules and offline tests in a temporary directory. Explain the consequences of every irreversible step.
 
-请在这台目标电脑上清理旧的 Claude 本地环境和旧网络代理残留，
-为 Clash Verge Rev 与 Claude-Guard 2.0.0 做准备。
-只处理当前用户明确授权、能确认归属的内容。不要假设旧客户端的品牌、数量、端口、安装路径或订阅名称。
-即使电脑从未安装过旧 VPN，也应能完成其余步骤。
+Part 1. Clean up the old environment
 
-第 1 至 11 步只读盘点并拟定方案。第 12 步完成备份和确认后，才执行相应的清理操作。
+Review and clean up old Claude data and obsolete proxy settings on this computer before configuring Clash Verge Rev and Claude-Guard 2.0.0.
+Only handle items the current user has authorized and whose ownership you can verify. Make no assumptions about previous clients, their number, ports, paths or subscription names. Continue with applicable steps even if no VPN has ever been installed.
 
-一、先只读检查并保护现有工作
-1. 确认系统、当前登录用户、Shell、实际主目录、浏览器及配置文件、Clash 的活动订阅和已安装的 Guard 版本。
-识别要保留的当前代理。若无法区分正在使用与准备淘汰的客户端，先列出脱敏后的候选项，等我指定。
-2. 核对 Claude Desktop、Code 会话、相关 IDE、远程任务、SSH、Python 和 MATLAB 是否在执行工作。
-不要启动或登录 Claude，不要用真实 Claude 请求测试。若有长任务，继续只读盘点，把会中断任务的操作暂缓，
-明确说明影响。
-3. 在本地给出清单，逐项列出位置、归属证据、准备执行的动作、可能丢失的内容和恢复办法。仅显示凭据的名称或存在性。
-日志、聊天内容、Cookie 值、密钥、完整订阅 URL、代理服务器地址与身份标识不得出现在报告或 Git 提交中。
+Keep steps 1–11 read-only. Prepare an inventory and plan. Begin cleanup only after the backups and confirmations in step 12.
 
-二、识别旧网络环境
-4. 从已安装应用、系统 VPN 配置、网络扩展、代理设置、登录项和后台服务反查来源。
-核对应用标识、签名或发布者、可执行路径、服务配置和监听进程。
-旧环境可能来自多个代理客户端、系统原生 VPN、浏览器扩展、PAC、手工脚本或终端代理。
-只有名字相似或端口相同不足以判定归属。
-5. 按网络服务记录 HTTP、HTTPS、SOCKS、PAC、自动发现、绕过列表、DNS、静态路由与活动虚拟网卡。
-检查浏览器代理扩展、实际使用的 Shell 启动文件（如 .zshenv、.zshrc、.bashrc 或 PowerShell 配置）、
-当前会话与用户级环境变量，以及 Git、包管理器和 IDE 的单独代理设置。
-变量包括大小写的 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY。
-检查是否有开机后或新开终端时重新写回旧代理的脚本。
-6. 标明需要保留的校园网认证、学校或单位 VPN、受管配置、证书、科研服务器路由、SSH 隧道、虚拟机和其他程序正在使用的服务。
-虚拟接口名如 utun、通用端口号、HTTP 代理变量本身都不能作为删除依据。
-不要批量重置网络、清空所有 DNS、路由、证书或防火墙规则。
-7. 对确认淘汰的客户端，先记录原值和卸载方法。规划使用系统或客户端自带的停用、卸载方式，
-列出该客户端独占的失效启动项、孤立配置及重复代理设置。若未找到残留，记录“未发现”并跳过。保持当前可用的联网通道，
-切换期间避免让 Claude 进程发出请求。
+A. Inspect the system and protect ongoing work
 
-三、按实际安装方式盘点 Claude 本地数据
-8. 逐个检查用过的浏览器配置。
-站点数据范围为 claude.ai、claude.com、anthropic.com、anthropic.ai、claudeusercontent.com、claudemcpcontent.com、claudemcpclient.com、claude.app、claude.dev、clau.de 及其子域名。
-盘点这些站点的 Cookie、缓存、Local Storage、IndexedDB、Service Worker、站点授权和相关扩展授权。
-优先用浏览器提供的按站点清理功能，保留其他网站登录、书签和浏览器配置。对可能同步到其他设备的数据另行说明。
-9. 针对 Claude Desktop，
-根据实际应用标识和安装渠道核对应用、独占容器、Application Support、缓存、偏好、日志、更新器、内置浏览器数据和系统凭据存储。
-macOS 结合实际安装位置检查 ~/Library/Application Support/Claude、用户及系统的应用目录，
-并核对钥匙串中明确属于旧登录的条目。
-Windows 检查 %APPDATA% 下对应的应用数据、实际安装包和凭据管理器。区分仅清理登录、重置应用数据和卸载程序三种影响。
-10. 针对 Claude Code，核对原生安装、包管理器、IDE 扩展、Desktop 内置组件及所有命令路径。
-检查 CLAUDE_CONFIG_DIR、用户目录下的 .claude 和 .claude.json、系统凭据存储、旧授权、环境变量、历史会话、插件、MCP、hooks、配置备份和缓存。
-Desktop 内置组件按宿主管理。卸载独立 CLI 时只用匹配其安装来源的方法。不要输出 Token 值。
-11. 用户编写的 CLAUDE.md、项目内 .claude、源码、未提交改动、科研数据、团队配置、自定义技能和 MCP 配置要先辨别用途。
-明确保护 Claude-Guard、Clash 现用订阅、专用入口与安全规则。
-不得按 claude、proxy、vpn 等关键词递归删除整个目录。仅处理本机数据。
-涉及云端撤销授权、账户删除或其他设备的操作另行询问。
+1. Identify the OS, logged-in user, shell, real home directory, browsers and profiles, active Clash subscription and installed Guard version. Identify the proxy to keep. If you cannot distinguish current clients from obsolete ones, show a redacted list and wait for my choice.
 
-四、备份、执行和验收
-12. 给我一次可核对的分项清单。将可恢复的设置备份到只有当前用户可读、位于仓库与同步目录之外的本地目录，
-记录原路径、权限和校验值。尽量避免复制可复用的凭据。对卸载、移除登录、删除会话历史、删除凭据或任何无法恢复的内容，
-说明影响并等我明确确认，再逐项执行。其他只读检查可继续完成。
-13. 确认后按清单执行，先处理旧客户端自动写回，再处理残留。某项归属有疑问就保留并标注。
-需要管理员权限时说明具体对象和用途，禁止为了清理改变无关程序设置。不要自动清空废纸篓或删除备份。
-14. 用本地检查核实旧服务、失效端口、重复代理、凭据状态和站点存储。
-核对新开 Shell 的代理来源以及学校网络和现用 Clash 的必要设置。
-不要为验证而主动访问 Claude、切换真实 Wi-Fi、关闭 TUN 或终止任何运行中的任务。
-重启后才能确认的项目标为待验证。
-15. 最后汇总已清理、已保留、仍待确认、验证结果、备份位置和逐项回滚方法。若本次只要求清理，到这里结束。
-若本次同时要求配置 Clash，清理完成或已确认跳过后再进入配置阶段。
+2. Check for active Claude Desktop and Code sessions, IDE tasks, remote jobs, SSH sessions, Python and MATLAB work. Do not launch or sign in to Claude or send real Claude requests as tests. If long jobs are running, continue the read-only inventory, defer anything that could interrupt them and explain the impact.
 
-第二部分　配置 Clash 并联动 Claude-Guard
+3. Present a local inventory with the location, ownership evidence, proposed action, potential data loss and recovery method for each item. Report only the names or presence of credentials. Keep logs, chat contents, cookie values, keys, full subscription URLs, proxy server addresses and personal identifiers out of reports and Git commits.
 
-请根据这台电脑实际安装的 Clash Verge Rev、Mihomo、Claude Desktop 和本地 Claude Code，
-完成 Claude 专用分流，并与 Claude-Guard 2.0.0 对接。
-目标是让 Claude 相关公网请求经过本机指定的代理节点，节点不可用时请求失败，禁止回退直连。
-校园网断开或 Wi-Fi 切换时，只要本地安全条件仍可核验，就保留进程等待恢复。保留其他软件的正常工作流。
-请实际配置并验证。
+B. Identify the previous network setup
 
-配套文件
-- 在项目内找到 Claude-Clash/clash-verge.js、Claude-Clash/claude-code.settings.example.json 和根目录的 settings.example.json。
-规则模板入口为 applyClaudeProtection(config)。以下全部要求同时作为离线实施规范。
-- Guard 2.0.0 使用 macOS 的 AppKit、TUN 和 LaunchAgent。
-先确认系统与实际内核版本。其他系统只实施核验过的适用项，明确标注缺少的 Guard 能力。
-不得在 Windows 上照搬 macOS 路径、进程名或启动项。
+4. Trace installed applications, system VPN configurations, network extensions, proxy settings, login items and background services to their owners. Check app IDs, signatures or publishers, binary paths, service definitions and listening processes. Consider multiple clients, native VPNs, browser extensions, PAC files, custom scripts and terminal proxies. A similar name or shared port alone cannot establish ownership.
 
-一、准备
-1. 先只读记录活动订阅、原始配置、全局与订阅级脚本的执行顺序、合并后的运行配置、系统代理、混合端口、TUN、DNS、Shell 环境和已安装的 Guard。
-只看必要元数据。日志或报告中隐藏节点地址、订阅链接、账户、Token 和密钥。
-2. 检查 Claude、SSH、MATLAB、Python 和其他长任务。避免中断现有作业。
-若当前步骤会重载网络或令 Guard 关闭正在工作的 Claude，先在独立目录生成并验证候选配置，
-待有安全切换窗口再应用。绝不通过关闭保护来测试。
-3. 在仓库外建立仅当前用户可读的本地备份。
-保存要修改的配置、扩展脚本、Shell 片段、Guard 设置和启动项的原始文件、权限与校验值。记录回滚步骤。
-保留已有自定义分流和可用的网络连接。
+5. For each network service, record HTTP, HTTPS, SOCKS, PAC, auto-discovery, bypass lists, DNS, static routes and active virtual interfaces. Inspect browser proxy extensions, the shell startup files actually in use (including .zshenv, .zshrc, .bashrc or PowerShell profiles), session and user variables, Git, package managers and IDE proxy settings. Check upper- and lowercase HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY. Look for startup or shell scripts that reinstate an old proxy.
 
-二、识别本机专用出口
-4. 读取这台电脑当前订阅和实际代理列表。以我明确指定的节点为准。若订阅采用“相同名称前缀-数字编号-主/备”的格式，
-可按 ^(.+)-([0-9]+)-(主|备)$ 寻找同前缀、同编号的一对候选，结合当前订阅和已有白名单核对。
-绝不硬编码其他电脑的编号、代理品牌、用户名或节点名。
-5. 默认只接受已确认的 VLESS 实体节点，节点名精确匹配。
-确需使用其他协议时先征得我同意，再同步修改脚本的 CLAUDE_NODE_TYPES 和 Guard 的 allowedNodeTypes。
-禁止嵌套策略组、代理链、dialer-proxy、DIRECT、PASS 和未知出口。
-多个候选、同名冲突、只有未展开的 provider、无法辨认或协议不兼容时，先用仅 REJECT 的候选配置，
-报告原因并等我指定。没有可信节点时，保持 Claude 关闭，不能把只剩 REJECT 的状态报告成可用。
-订阅刷新后不得自动采纳陌生节点。
-6. 创建手选组 CLAUDE_PROXY_OR_BLOCK，成员只有经确认且仍存在的节点与 REJECT，
-组上设置 disable-udp: true。首项必须为 REJECT，后面列出已确认的候选节点。允许的节点全部消失时只保留 REJECT。
-首次加载、已选节点被移除或保存的选择失效时停在 REJECT，等用户手动选择。不要在主节点失效时自动切换到其他出口。显式保留用户选择的 REJECT。确认选定节点确实属于白名单。
-7. 普通系统代理使用本机实际的 mixed-port。
-Claude 专用入口优先用空闲的 127.0.0.1:17897，类型 mixed，
-名称 claude-pinned-local，设置 proxy: CLAUDE_PROXY_OR_BLOCK 直接绑定专用组，不设置 rule，
-udp 为 false。检查是否被其他进程占用。若换端口，
-Clash、Claude Code 和 Guard 三处必须同步。不要对局域网开放专用入口。
+6. Identify campus authentication, institutional VPNs, managed settings, certificates, research server routes, SSH tunnels, virtual machines and services other programs need. An interface name such as utun, a common port or an HTTP proxy variable is insufficient evidence for removal. Avoid bulk resets of networking, DNS, routes, certificates or firewall rules.
 
-三、写入持久化 Clash 规则
-8. 使用 Clash Verge Rev 的持久化扩展脚本，把保护逻辑放到最后一个能影响最终规则顺序的位置。
-保留原 main 函数的有效逻辑，将其输出交给 applyClaudeProtection 并返回结果。
-避免重复 main、重复监听器和重复组。禁止只修改每次重载都会被覆盖的运行 YAML。
-将实际合格节点名填到仓库外或被 Git 忽略的 clash-verge.local.js 本机脚本副本的 CLAUDE_NODE_NAMES，
-默认空数组只能拒绝。查明同名已有设置归属后再合并。
-9. 启用 Rule 模式、TUN、自动路由和严格路由，确保进程查找为 always。
-核对系统 DNS 与 Mihomo 的 DNS 接管以及必要的域名识别，
-检查路由排除、代理例外、PAC、浏览器安全 DNS、WebRTC、QUIC 和 IPv6 是否存在绕行路径。
-涉及全机 IPv6、UDP、STUN 或防火墙策略的变更需先说明影响，优先把限制限定到 Claude。
-10. 最终规则必须以以下十条域名规则开头。它们约束从系统代理和 TUN 进入的 Desktop 与浏览器流量，
-仅在规则模式下有效。专用入口直接绑定专用组，不经过规则表。旧模板留下的 IN-NAME,claude-pinned-local 规则应删除。
-Guard 不主动探测入口，只在客户端自己的连接中核对绑定。
-每个受保护域名及其子域名都要优先命中专用组。前置不透明规则可能使核验失败。
+7. For each confirmed obsolete client, record the original values and uninstall method. Prefer the client or system controls to disable or uninstall it. Identify only its own stale launch items, orphaned files and redundant proxy settings. Record “none found” and move on when there are no leftovers. Preserve working connectivity and prevent Claude requests during the transition.
+
+C. Inventory Claude data by installation method
+
+8. Check each browser profile previously used. Cover claude.ai, claude.com, anthropic.com, anthropic.ai, claudeusercontent.com, claudemcpcontent.com, claudemcpclient.com, claude.app, claude.dev, clau.de and their subdomains. Inventory cookies, caches, Local Storage, IndexedDB, service workers, site permissions and related extension grants. Prefer per-site browser controls. Preserve unrelated sign-ins, bookmarks and profiles. Flag any changes that may sync to other devices.
+
+9. For Claude Desktop, verify the actual application ID and installation channel before identifying the app, dedicated containers, Application Support data, caches, preferences, logs, updater, embedded browser data and system credentials. On macOS check the real installation location, ~/Library/Application Support/Claude, user and system Applications folders and Keychain entries clearly associated with the old login. On Windows check the corresponding %APPDATA% directory, installation package and Credential Manager. Explain the different effects of signing out, resetting local data and uninstalling.
+
+10. For Claude Code, inspect native installs, package managers, IDE extensions, the component bundled with Desktop and every executable path. Check CLAUDE_CONFIG_DIR, .claude and .claude.json in the home directory, system credential storage, older grants, environment variables, history, plugins, MCP, hooks, settings backups and caches. Manage bundled components through their host. Remove a standalone CLI only through the method matching its installation. Never print token values.
+
+11. Determine which CLAUDE.md files, project .claude directories, sources, uncommitted changes, research data, team settings, custom skills and MCP configurations belong to ongoing work. Preserve Claude-Guard, the active Clash subscription, dedicated listener and safety rules. Never recursively delete folders based on keywords such as claude, proxy or vpn. Limit this task to local data. Ask separately before revoking cloud access, deleting accounts or changing another device.
+
+D. Back up, execute and verify
+
+12. Show me one itemized plan. Back up recoverable settings in a private local directory outside the repository and synced folders. Restrict access to the current user. Record original paths, permissions and checksums. Minimize copies of reusable credentials. Explain the consequences and wait for my explicit confirmation before uninstalling, removing logins, deleting history or credentials, or taking any irreversible action. Continue other read-only work while waiting.
+
+13. After confirmation, handle one approved item at a time. Stop obsolete clients from restoring old settings before removing their leftovers. Keep and flag anything whose ownership remains uncertain. Explain the precise target and purpose of any administrator access. Leave unrelated programs alone. Do not empty the trash or delete backups automatically.
+
+14. Use local checks to verify obsolete services, stale ports, duplicate proxies, credential status and site data. Check proxy sources in a new shell and confirm that campus networking and the current Clash setup still have the settings they need. Do not contact Claude, switch real Wi-Fi, disable TUN or terminate running jobs just to test. Mark anything requiring a restart as pending verification.
+
+15. Summarize what was cleaned, preserved or left for confirmation. Include verification results, backup locations and per-item rollback instructions. Stop here for a cleanup-only request. For a combined setup, proceed to Clash configuration after cleanup is complete or I have confirmed it can be skipped.
+
+Part 2. Configure Clash and Claude-Guard
+
+Configure and verify dedicated Claude routing on this computer using the installed versions of Clash Verge Rev, Mihomo, Claude Desktop and local Claude Code. Integrate the result with Claude-Guard 2.0.0.
+Send public Claude requests through the designated local proxy node. If it is unavailable, requests must fail without falling back to a direct route.
+During a campus outage or Wi-Fi change, keep processes running while local safety conditions remain verifiable. Preserve other applications' normal workflows.
+
+Project files and supported systems
+
+- Locate Claude-Clash/clash-verge.js, Claude-Clash/claude-code.settings.example.json and the root settings.example.json. The template entry point is applyClaudeProtection(config). Use the requirements below for offline setup as well.
+- Guard 2.0.0 uses macOS AppKit, TUN and a LaunchAgent. Confirm the OS and actual core version. On other platforms, apply only the parts you can verify and identify missing Guard capabilities. Do not reuse macOS paths, process names or login items on Windows.
+
+A. Prepare
+
+1. Start with a read-only inventory of the active subscription, original configuration, global and profile script order, merged runtime configuration, system proxy, mixed port, TUN, DNS, shell environment and installed Guard. Inspect only the metadata you need. Redact node addresses, subscription links, accounts, tokens and keys in logs and reports.
+
+2. Check for active Claude, SSH, MATLAB, Python and other long-running tasks. Avoid interrupting work. If a step would reload the network or let Guard quit a busy Claude process, prepare and validate the candidate in an isolated directory and wait for a safe window to apply it. Never disable protection as a test.
+
+3. Create a private local backup outside the repository, readable only by the current user. Save the original configuration files, extensions, relevant shell sections, Guard settings and login items that will change. Record their permissions, checksums and rollback steps. Preserve custom routing and working connectivity.
+
+B. Identify the dedicated exit on this Mac
+
+4. Compare the active subscription with the actual proxy list. Use the nodes I explicitly choose. For names like Example-01-primary and Example-01-backup, match the same prefix and numeric ID with ^(.+)-([0-9]+)-(primary|backup)$. Also recognize the provider's original Chinese suffixes for primary and backup. Keep the exact names and pair only matching naming conventions. Cross-check the current subscription and allowlist. Never copy IDs, provider names, usernames or node names from another computer.
+
+5. By default, accept only confirmed standalone VLESS nodes with exact name matches. Get my approval before using another protocol, then update CLAUDE_NODE_TYPES and Guard's pinnedProxy.allowedNodeTypes together.
+Exclude nested groups, proxy chains, dialer-proxy, DIRECT, PASS and unknown exits. If several candidates remain ambiguous, names conflict, only a provider is available without individual nodes, or the protocol is unclear or incompatible, start with a REJECT-only candidate. Explain the reason and wait for my selection. Keep Claude closed until there is a trusted node. A REJECT-only state is unusable. Never adopt unfamiliar nodes automatically after a refresh.
+
+6. Create the manual selector CLAUDE_PROXY_OR_BLOCK with disable-udp: true. Put REJECT first and include only approved nodes that still exist. If every allowed node disappears, leave only REJECT. On first load, a removed node or loss of a saved selection, stay on REJECT until the user selects a node. Preserve an explicit REJECT choice. Do not switch automatically to another exit if the preferred node fails. Verify that the selected node is on the allowlist.
+
+7. Keep the ordinary system proxy on the actual mixed-port. Prefer an available 127.0.0.1:17897 for the dedicated mixed listener. Name it claude-pinned-local, set proxy: CLAUDE_PROXY_OR_BLOCK and udp: false and omit rule. Check for port conflicts. If you change the port, update Clash, Claude Code and Guard together. Keep the listener off the LAN.
+
+C. Persist the Clash rules
+
+8. Use a persistent Clash Verge Rev extension at the last stage that can affect final rule order. Preserve the original main function's useful logic, pass its output to applyClaudeProtection and return the result. Avoid duplicate main functions, listeners and groups. Changes to runtime YAML alone will disappear on reload.
+Put eligible node names in CLAUDE_NODE_NAMES in a local clash-verge.local.js outside the repository or ignored by Git. An empty array permits only REJECT. Verify ownership of conflicting names before merging.
+
+9. Use Rule mode, TUN, auto-route, strict routing and find-process-mode: always. Check system DNS, Mihomo DNS interception and domain identification. Inspect excluded routes, proxy exceptions, PAC, browser secure DNS, WebRTC, QUIC and IPv6 for routes outside the intended path. Explain any system-wide changes to IPv6, UDP, STUN or the firewall before applying them. Prefer restrictions specific to Claude.
+
+10. The ten rules below must come first. They cover Desktop and browser connections through the system proxy or TUN in Rule mode. The dedicated listener is bound to its group and skips the rule table. Remove obsolete IN-NAME,claude-pinned-local rules. Guard verifies the binding passively on client connections. Every protected domain and its subdomains must match the dedicated group first. Earlier opaque rules can make verification impossible.
 
 DOMAIN-SUFFIX,claude.ai,CLAUDE_PROXY_OR_BLOCK
 DOMAIN-SUFFIX,claude.com,CLAUDE_PROXY_OR_BLOCK
@@ -149,78 +109,50 @@ DOMAIN-SUFFIX,claude.app,CLAUDE_PROXY_OR_BLOCK
 DOMAIN-SUFFIX,claude.dev,CLAUDE_PROXY_OR_BLOCK
 DOMAIN-SUFFIX,clau.de,CLAUDE_PROXY_OR_BLOCK
 
-11. 紧跟上述规则，
-为十个后缀分别加 AND,((NETWORK,udp),(DOMAIN-SUFFIX,对应域名)),REJECT。
-专用组禁用 UDP 后，请求可能向下继续匹配，这一段负责拦住它。
-再按本机真实 Desktop、Helper、Renderer、GPU、Plugin 进程和实际应用路径分流。
-每个进程或路径先拒绝 UDP，其余流量送入专用组。覆盖系统与用户应用目录、Desktop 内置 Code，
-以及终端安装的 Claude Code（~/.local 下的原生安装和 Homebrew）的实际路径。npm 版以 node 运行，由域名规则覆盖。
-进程规则之前保留仅对 Claude 进程生效的局域网直连例外，供本地 MCP 等服务使用。
-放在原有通用 DIRECT、GEOIP、PROXY 和 MATCH 之前。
-禁止把系统所有 curl、Python、Node、Chrome、MATLAB 一概改走专用组。
-12. 将 enhanced-mode 设为 fake-ip，并确保 proxy-server-nameserver 不依赖专用组。为十个域名及其子域名配置 nameserver-policy，
-使用 +.域名 对应 https://1.1.1.1/dns-query#CLAUDE_PROXY_OR_BLOCK。
-保留无关 DNS 规则，排查精确子域名、组合键、hosts、后置覆盖和其他解析器造成的冲突。
-核对专用入口由当前 Mihomo 内核监听，检查整份生效配置，而非只检查脚本文本。
+11. Immediately follow the domain rules with AND,((NETWORK,udp),(DOMAIN-SUFFIX,DOMAIN)),REJECT for each of the ten suffixes. These rules block UDP that falls through when the group disables it.
+Next, route the actual Desktop, Helper, Renderer, GPU and Plugin processes and installed app paths. Reject UDP for each process or path first, then route remaining traffic through the dedicated group. Cover the system and user Applications folders, bundled Code and terminal Claude Code installations under ~/.local and Homebrew. The npm version runs under node and relies on the domain rules.
+Place local network exceptions for Claude processes before the process rules so services such as local MCP remain reachable. Put this block before the subscription's general DIRECT, GEOIP, PROXY and MATCH rules. Never route all curl, Python, Node, Chrome or MATLAB processes to the dedicated group.
 
-四、系统、终端与 Claude Code
-13. 按本机实际混合端口启用系统代理，
-核对普通终端的 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY 及小写版本。
-使用 HTTP(S) 代理的普通工具指向本机混合端口，按需给支持 SOCKS 的工具使用 socks5h。
-保留学校、局域网、SSH 和科研任务必要例外，移除会绕开 Claude 分流的例外。
-14. 将 claude-code.settings.example.json 的相关键逐项合并到当前用户 Claude Code 设置中，
-保留模型、插件、权限和其他原有配置。
-检查 CLAUDE_CONFIG_DIR、受管设置、项目级覆盖和 Desktop 启动方式。
-Claude Code 的 HTTP_PROXY、HTTPS_PROXY 和小写变量均使用 http://127.0.0.1:专用端口。
-ALL_PROXY 与小写版本可供支持 SOCKS 的子进程使用。NO_PROXY 仅保留必要回环地址。
-15. 启用 sandbox.enabled 与 sandbox.failIfUnavailable，
-关闭 allowUnsandboxedCommands、enableWeakerNetworkIsolation、network.allowLocalBinding 和 network.allowAllUnixSockets。
-将 network.httpProxyPort、network.socksProxyPort 同时指向专用端口。
-检查 excludedCommands、hooks、MCP、IDE 和外部应用的边界。自定义代理会接管相关流量过滤，
-需检查代理侧访问范围。若 Shell 启动文件会强制改回普通端口，
-只在收到 CLAUDE_CODE_PINNED_PROXY=1 的 Code 子环境中优先保留专用代理。
-普通终端用原配置。不要以 CLAUDE.md 代替网络限制。
+12. Set enhanced-mode to fake-ip. Ensure proxy-server-nameserver can resolve nodes independently of the dedicated group. For all ten domains and their subdomains, map +.DOMAIN to https://1.1.1.1/dns-query#CLAUDE_PROXY_OR_BLOCK in nameserver-policy.
+Preserve unrelated DNS rules. Look for conflicts from exact subdomains, combined keys, hosts entries, later overrides and other resolvers. Confirm the current Mihomo core owns the dedicated listener. Check the complete effective configuration as well as the script.
 
-若用 AdsPower 访问 Claude，必须为用户指定的环境设置专用代理并核对出口。记录原设置，使用 Socks5、127.0.0.1 和本机专用端口（默认 17897）。
-自动配置未完成时，按项目 README 手动完成。核对「检查代理」结果、环境启动页和 Clash 出口链。本地直连时，未被 TUN 接管的 IPv6 可能走物理网卡。
-Guard 对浏览器只提醒。不要把全部 AdsPower 进程强制分流，也不要用一次查询结果推断所有流量的出口。
+D. Configure the system, terminals and Claude Code
 
-五、与 Guard 联动
-16. 使用配套的 Guard 2.0.0。它保护 Desktop 和 Claude Code，对浏览器只发通知。在仓库根目录执行 Guard 预检和安装。
-新装时将 Guard 的 settings.example.json 复制为本机 settings.json。已有配置时逐项合并，
-policy=tun、socketPath=auto、connectivity.enabled=false，
-pinnedProxy 的 port、group、allowedNodes 和 allowedNodeTypes 与实际配置逐项对应，
-VLESS 节点写 ["Vless"]。action.mode 默认为 enforce，保护失效或持续无法核验时会退出 Claude。
-安装前提醒我保存工作。只有我明确要求时才改为 alert-only。先核对旧版本和安装目录。
-v1.2.0 标准扩展可直接双击新版安装.command 升级，自动完成后不重复执行下方手动升级步骤。
-手动升级时先同步新版 Clash 脚本。升级默认读取 ~/Library/Application Support/ClaudeProxyGuard/settings.json。
-缺少 action.mode 时补为 enforce，已有明确模式会保留。核对已安装配置和预检显示的模式及 CLI 开关。
-执行 ./安装.command --upgrade --check 预检，通过后去掉 --check 升级，原设置和日志会保留。
-禁止盲目卸载、覆盖或同时启动两份正式服务。
-17. 新装前运行 ./安装.command --check，核实 TUN、分流规则、监听进程和真实选中节点，
-预检通过且无告警后，运行 ./安装.command --guard-only 完成手动安装。还没有连接用过专用入口时，预检会显示待连接核验并放行，
-这只说明静态配置和端口归属通过，不能报告为已保护。
-用 ./查看状态.command 检查 pinnedPortStatus、systemPathStatus、browserStatus、actionPolicy、pinnedSelection 与 tun。
-listenerCheck=verified 表示最近一次观察到的连接绑定正确，awaiting-connection 表示待连接核验。
-节点离线或选中 REJECT，且此前核验过入口时，protected-offline 表示保留进程等待。
-核验不完整时保留 Guard 的复查与退出逻辑。不能因校园网波动就禁用安全检查，
-也不能把 Offline 字样当作禁止直连的证明。
+13. Enable the system proxy on the local mixed port. Check HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY and their lowercase forms in ordinary terminals. Use the mixed port for general HTTP(S) tools and socks5h where supported and needed. Preserve required exceptions for campus services, LAN, SSH and research jobs. Remove exceptions that bypass Claude routing.
 
-六、离线验收和回滚
-18. 使用虚构节点、回环服务、隔离配置和禁止公网访问的替身。
-禁止打开或登录真实 Claude、以 Claude 站点进行直连测试、关闭真实 Clash/TUN、切换真实 Wi-Fi 或停止现有任务。
-可在项目根目录运行 node --test Claude-Clash/test/rules.test.cjs，
-并对生成的临时配置用匹配版本的 Mihomo -t 检查。实际运行状态只通过本地只读接口核对。
-真实订阅、凭据、用户路径及日志不进入公开文件。
-19. 验证十条域名规则、UDP 后续拒绝、进程路径、局域网例外、十项 DNS、端口归属、普通终端和 Code 子进程分离。
-测试订阅重载两次不重复、主节点消失时不自动切到备用、候选全部消失只剩 REJECT、未知节点和直连不能混入。
-用模拟代理验证 curl 和 Python 在拒绝 HTTPS 隧道和端口关闭时请求失败，直连测试端收到零次请求。
-20. 用替身连续计算，模拟离线超过 30 秒后恢复，确认进程号与计算结果连续。
-模拟控制接口短暂失效、允许节点恢复、组内混入 DIRECT、专用端口消失、TUN 关闭和规则错误，
-核对 Guard 日志。区分已验证的本地保护、未验证的真实应用路径和外部程序的独立联网行为。
-不能承诺所有情况下零泄漏或长请求必然续跑。
-21. 最后给出脱敏的变更清单、实际端口、节点识别依据、测试结果、未通过项目、备份和逐项回滚方法。若配置冲突或验证失败，
-在安全条件下恢复到上一份已核验配置，无法保证安全时保持受影响的 Claude 入口停用并明确告知原因。
+14. Merge the relevant keys from claude-code.settings.example.json into the current user's Claude Code settings one by one. Preserve existing models, plugins, permissions and unrelated settings. Check CLAUDE_CONFIG_DIR, managed settings, project overrides and how Desktop launches Code.
+In Claude Code, set HTTP_PROXY, HTTPS_PROXY and their lowercase forms to http://127.0.0.1:DEDICATED_PORT. Use ALL_PROXY and all_proxy for SOCKS-capable subprocesses. Keep only necessary loopback entries in NO_PROXY.
+
+15. Enable sandbox.enabled and sandbox.failIfUnavailable. Disable allowUnsandboxedCommands, enableWeakerNetworkIsolation, network.allowLocalBinding and network.allowAllUnixSockets. Set network.httpProxyPort and network.socksProxyPort to the dedicated port.
+Review excludedCommands, hooks, MCP, IDEs and external applications separately. A custom proxy takes over the relevant traffic filtering, so verify what it allows. If shell startup files force the ordinary port, preserve the dedicated proxy only in Code subprocesses carrying CLAUDE_CODE_PINNED_PROXY=1. Keep regular terminals on their original settings. Instructions in CLAUDE.md cannot enforce network restrictions.
+
+If I use AdsPower for Claude, configure the dedicated proxy for the profile I specify and verify its exit. Record the previous settings. Use SOCKS5, 127.0.0.1 and the actual dedicated port (default 17897). If automatic setup is incomplete, follow the manual steps in the project README. Check the Check Proxy result, profile start page and exit chain in Clash. With No Proxy, IPv6 traffic outside TUN coverage can leave over a physical interface.
+Guard only alerts for browsers. Avoid blanket routing of all AdsPower processes. A single IP query cannot establish the exit for every connection.
+
+E. Integrate Guard
+
+16. Use the bundled Guard 2.0.0. It monitors Desktop and Claude Code and only warns for browsers. Run preflight and installation from the project root.
+For a first manual installation, copy settings.example.json to the local settings.json. For an existing configuration, merge individual fields. Use policy=tun, socketPath=auto and connectivity.enabled=false. Set the pinnedProxy fields port, group, allowedNodes and allowedNodeTypes to match the actual configuration. Use ["Vless"] for VLESS nodes.
+The default action.mode is enforce. Guard can quit Claude when protection fails or verification remains unavailable. Remind me to save work before installation. Change to alert-only only if I explicitly ask. Check the installed version and directory first.
+For a standard v1.2.0 extension or an earlier preview, double-click the new Install.command to upgrade directly. Skip the manual upgrade steps if the automatic upgrade succeeds.
+For a manual upgrade, update the Clash extension first. Guard reads ~/Library/Application Support/ClaudeProxyGuard/settings.json by default. A missing action.mode defaults to enforce and an existing explicit mode is preserved. Compare the installed settings with the mode and CLI monitoring flag shown by preflight. Run ./Install.command --upgrade --check and, if it passes, ./Install.command --upgrade to keep settings and logs. Never remove or overwrite an unverified installation or start two production services.
+
+17. Before a fresh manual installation, run ./Install.command --check. Verify TUN, routing rules, listener ownership and the selected node. Run ./Install.command --guard-only only after preflight passes without warnings. Preflight allows a pending first connection. That confirms static checks and port ownership only. Report the listener binding as unverified until a connection confirms it.
+Run ./Status.command and inspect pinnedPortStatus, systemPathStatus, browserStatus, actionPolicy, pinnedSelection and tun. listenerCheck=verified means the last observed connection had the expected binding. awaiting-connection means verification is pending. With a previously verified listener and an offline node or REJECT selection, protected-offline keeps processes running while waiting for recovery.
+Keep the recheck and quit logic in place when verification is incomplete. Campus network fluctuations do not justify disabling checks. An offline label alone cannot prove direct traffic is blocked.
+
+F. Verify offline and plan recovery
+
+18. Use fictional nodes, loopback services, an isolated configuration and test doubles without public network access. Never open or sign in to real Claude for testing, try direct connections to Claude sites, turn off the real Clash instance or TUN, switch real Wi-Fi or stop existing tasks.
+Run node --test Claude-Clash/test/rules.test.cjs from the project root. Validate temporary output with the matching Mihomo version in -t mode. Use only local read-only interfaces to inspect real runtime state. Keep real subscriptions, credentials, user paths and logs out of public files.
+
+19. Verify all ten domain rules, the following UDP rejection rules, process paths, LAN exceptions, ten DNS entries, port ownership and the separation of regular terminals from Code subprocesses. Confirm that reloading twice adds no duplicates, losing the preferred node cannot select a backup automatically, losing all candidates leaves only REJECT and neither unknown nodes nor DIRECT can enter the selector.
+Use a mock proxy to confirm that curl and Python requests fail when the proxy rejects HTTPS tunnels and when the port is closed. The direct test receiver must see zero requests.
+
+20. Run a continuous test computation in the isolated environment. Simulate more than 30 seconds offline and recovery, then verify process identity and uninterrupted computation. Simulate a brief controller outage, recovery of an allowed node, DIRECT appearing in the group, a missing dedicated port, TUN off and incorrect rules. Check the Guard log.
+Report what local checks verified, which real application paths remain untested and which external tools use independent networking. Do not promise zero leakage in every situation or guaranteed resumption of long requests.
+
+21. Give me a redacted list of changes, actual ports, reasons for node selection, results, failed checks, backups and rollback steps for each change. If settings conflict or verification fails, restore the last verified configuration when safe. Otherwise, leave the affected Claude entry points disabled and explain why.
 ```
 
-[规则与验收说明](../README.md) · [项目首页](../../README.md)
+[Routing and verification](../README.md) · [Project home](../../README.md)

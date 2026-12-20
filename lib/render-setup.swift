@@ -6,7 +6,7 @@ import JavaScriptCore
 let input = try JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as! [String: String]
 let js = JSContext()!
 js.exceptionHandler = { _, _ in
-    FileHandle.standardError.write(Data("Clash 扩展语法、端口或订阅结构不兼容。\n".utf8))
+    FileHandle.standardError.write(Data("Check the Clash extension syntax, port and subscription structure.\n".utf8))
     exit(1)
 }
 js.setObject(input["script"]!, forKeyedSubscript: "source" as NSString)

@@ -1,195 +1,205 @@
 # Claude-Guard
 
-> [返回 Claude-Protect](README.md) · [配套 Clash 规则](Claude-Clash/README.md) · [完整配置提示词](Claude-Clash/prompts/full.md)
+[Claude-Protect](README.md) · [Clash routing guide](Claude-Clash/README.md) · [Full setup prompt](Claude-Clash/prompts/full.md)
 
-macOS 上的 Claude 代理守护程序，适用于 Clash Verge Rev / Mihomo。当前版本为 **2.0.0**。
+Claude-Guard **2.0.0** monitors Claude connections on macOS with Clash Verge Rev and Mihomo.
 
-Clash 和 Guard 各自承担一部分工作。
+1. In Rule mode, the **Clash template** directs public Claude traffic to a dedicated group. The selector starts with `REJECT`. If a selection disappears, choose a node manually.
+2. **Guard** keeps checking the listener, nodes and rules. The default `enforce` mode requests an immediate quit for direct traffic risks or persistent verification failures. Other problems start a countdown. For notifications only, choose `alert-only`.
 
-1. **Clash 模板**在规则模式下将 Claude 的公网流量送到专用组。手选组以 `REJECT` 为首项，丢失已选节点后等待手动选择。
-2. **Guard** 持续核对入口、节点和规则。默认模式为 `enforce`，发现直连风险或持续无法核验时立即退出 Claude，其他故障先倒计时。可改为只提醒。
-
-两条路径的保护程度不同。
-
-| 路径 | 谁在用 | 保护方式 |
+| Path | Typical users | How it works |
 | --- | --- | --- |
-| 专用入口 `127.0.0.1:17897` | 按示例配置的 Claude Code 和[指定的 AdsPower 环境](Claude-Clash/README.md#adspower) | Clash 把入口**直接绑定**到专用组。切到直连、全局模式或规则丢失时，交给该入口的连接仍走专用组 |
-| TUN 和普通代理端口 | Claude Desktop、未指定专用代理的浏览器等 | 依赖规则模式和分流规则。Guard 发现异常后才能响应，无法事先拦截 |
+| Dedicated listener at `127.0.0.1:17897` | Claude Code configured with the example and [selected AdsPower profiles](Claude-Clash/README.md#adspower) | Clash binds this listener directly to the group. Connections sent here keep that binding in Direct and Global modes and when routing rules disappear. |
+| TUN and ordinary proxy ports | Claude Desktop and browsers without an explicit dedicated proxy | These paths depend on Rule mode and routing rules. Guard can react after detection and cannot preempt traffic. |
 
-## 保护范围
+## Coverage
 
-| 对象 | 强制模式下的处理 |
+| Target | Action in enforce mode |
 | --- | --- |
-| Claude Desktop | 强制退出 |
-| Claude Code（终端版，以及桌面版内置的 Claude Code） | 先发 `SIGTERM`，3 秒后仍在运行则 `SIGKILL` |
-| 浏览器中的 Claude 网站 | **只发通知**，不关闭浏览器 |
+| Claude Desktop | Force quit |
+| Claude Code, both standalone and bundled with Desktop | Send `SIGTERM`, then `SIGKILL` if still running after the default three seconds |
+| Claude sites in browsers | **Notify only.** Leave browsers open. |
 
-### 做不到的事
+### Limits
 
-- **检查之间有空窗。** Guard 每秒轮询，专用端口的归属默认每秒复核。内核退出、路由或网络接口变化会提前触发检查。检查、重试和倒计时都需要时间。这段时间里，流量可能已经离开专用路径。
-- **Guard 无法在系统层拦截数据包。** 切到直连或全局模式、关闭 TUN、退出 Clash 或移除规则时，依赖系统代理或 TUN 的流量可能在 Guard 响应前绕过专用组。仅提醒模式下进程会持续运行。
-- **入口核验是被动的。** Guard 不主动发探测请求，只看客户端自己建立的连接。同一内核进程若只改了专用入口的绑定，控制接口看不出变化，Guard 要等下一次连接才能发现，那次连接可能已经泄漏。在两次检查之间建立并关闭的短连接也可能漏看。
-- **浏览器只提醒。** Guard 默认识别 AdsPower Global、SunBrowser 及其应用包内的辅助进程。只有当 Mihomo 提供进程路径和受保护的域名时，Guard 才能将连接归到对应浏览器。IP 检测页不会触发 Claude 域名提醒。走专用入口的连接仍可用于核验入口绑定。
-- 被中断的请求不保证能自动续跑。
+- **There is a detection interval.** Guard polls once per second and checks listener ownership every second by default. A core exit or a route or interface change can prompt an earlier check. Traffic may leave the dedicated path during verification, retries or a countdown.
+- **Guard cannot filter packets at the system level.** Switching to Direct or Global mode, turning off TUN, quitting Clash or removing rules can let system proxy and TUN traffic bypass the group before Guard reacts. Alert-only mode keeps processes running.
+- **Binding checks are passive.** Guard observes connections that clients open. It generates no probes for this check. If the same core process changes only the listener binding and the controller exposes no change, detection has to wait for the next connection. That connection may already have taken an unintended route. A short connection opened and closed between polls can go unseen.
+- **Browsers receive alerts only.** Default detection covers AdsPower Global, SunBrowser and helpers within their app bundles. Assigning a connection to a browser requires both a process path and a protected domain from Mihomo. An IP test page alone does not trigger a Claude domain warning. Connections through the dedicated listener can still supply binding evidence.
+- Interrupted requests may need to be restarted manually.
 
-## 准备
+## Requirements
 
-- macOS 12 或更新版本（Intel 需要 macOS 14），并安装 Xcode Command Line Tools。程序在本机编译和签名。
-- Clash Verge Rev 使用规则模式，开启 TUN 和自动路由。
+Use macOS 12 or later on Apple silicon, or macOS 14 or later on Intel. Install the Xcode Command Line Tools. Guard builds and signs the program locally. Enable Rule mode, TUN and auto-route in Clash Verge Rev.
 
-首次安装推荐双击 [安装.command](安装.command)，按[一键安装说明](README.md#一键安装)操作。使用 AdsPower 时还必须[设置并验证目标环境](README.md#adspower)。下文介绍手动配置流程。
+For normal setup, double-click [Install.command](Install.command) and follow the [installation guide](README.md#install-or-upgrade). AdsPower users must also [configure and verify each profile](README.md#adspower). The next steps cover manual setup.
 
-## 第一步：配置 Clash
+## Configure Clash
 
-按 [Clash 规则说明](Claude-Clash/README.md) 使用 [`Claude-Clash/clash-verge.js`](Claude-Clash/clash-verge.js)。它会新增 `CLAUDE_PROXY_OR_BLOCK` 策略组、专用入口、分流规则和 DNS 设置，并保留订阅原有的规则。
+Follow the [routing guide](Claude-Clash/README.md) to install [clash-verge.js](Claude-Clash/clash-verge.js). The extension adds the `CLAUDE_PROXY_OR_BLOCK` group, dedicated listener, routing rules and DNS settings while preserving existing subscription rules.
 
-脚本加载后，`CLAUDE_PROXY_OR_BLOCK` 会出现在 Clash Verge 的「代理」页，请在那里选中你的节点。它与原有的代理组并列，Claude 走专用组，其他程序照旧。
+After it loads, choose a node in `CLAUDE_PROXY_OR_BLOCK` on the Clash Verge **Proxies** page. The dedicated group sits alongside the existing groups, so other applications keep their usual routes.
 
-## 第二步：安装 Guard
+## Manual installation
 
 ```sh
 cp -n settings.example.json settings.json
 ```
 
-把 `pinnedProxy.allowedNodes` 改为与 Clash 脚本相同的节点名称，并删除未使用的占位符。然后运行预检，它只构建和检查，不安装，也不退出任何应用：
+Set `pinnedProxy.allowedNodes` to the exact names used by the extension. Delete unused placeholders. Run a preflight build and check. This leaves applications running and installs nothing.
 
 ```sh
-./安装.command --check
+./Install.command --check
 ```
 
-还没有程序用过专用入口时，预检会显示**待连接核验**并放行。它表示节点、规则、TUN 和端口归属都已通过，但入口绑定还没有连接能证实。这不等于已保护。
+Preflight can proceed while **waiting for a connection**. In that state the node, rules, TUN and port ownership passed, but Guard has yet to observe a connection that verifies the listener binding.
 
-通过后保存当前工作，再安装：
+Save your work after preflight passes, then run the installer and check the service.
 
 ```sh
-./安装.command --guard-only
-./查看状态.command
+./Install.command --guard-only
+./Status.command
 ```
 
-默认 `action.mode=enforce`，会自动退出 Claude。只想接收提醒，请把安装目录 `settings.json` 的 `action.mode` 改为 `alert-only`。切换模式会清空原倒计时，切回仅提醒会取消尚未发送的 `SIGKILL`。
+The default `action.mode=enforce` allows Guard to quit Claude. For notifications only, set `action.mode` to `alert-only` in the installed `settings.json`. A mode change resets any countdown. Switching back to alert-only cancels any pending `SIGKILL`.
 
-程序安装在 `~/Library/Application Support/ClaudeProxyGuard/`，启动项为 `~/Library/LaunchAgents/local.claude-proxy-guard.plist`。为兼容旧版本，这两个名称没有改变。
+Guard installs in `~/Library/Application Support/ClaudeProxyGuard/`. The login item is `~/Library/LaunchAgents/local.claude-proxy-guard.plist`. These paths remain unchanged for compatibility.
 
-## 升级
+## Upgrade
 
-**自动升级（含 v1.2.0）**。先保存工作，退出 Claude Desktop、Claude Code 并关闭相关网页。解压新版项目，双击 `安装.command`，按提示选择可信节点并确认。安装器会在重载前备份旧扩展、运行配置、Guard 设置、程序及旧版源码。升级失败时会尝试恢复原文件和节点选择。重载可能短暂中断网络。
+### Automatic upgrade from v1.2.0 or an earlier preview
 
-自动模式识别 v1.2.0 原版保护逻辑，允许填写节点名、调整端口，也支持在标准保护函数后接入返回 `applyClaudeProtection(config)` 的自定义 `main`。安装器会保留可识别的自定义逻辑。若保护函数被改写、端口冲突或脚本归属不明，安装器会停止并保留原文件。
+Save your work and close Claude Desktop, Claude Code and Claude tabs. Extract the new package, double-click `Install.command`, choose trusted nodes and confirm. Before reloading, the installer backs up the extension, runtime configuration, Guard settings, executable and legacy source file where present. If the upgrade fails, it tries to restore the previous files and selection. A reload may briefly interrupt connectivity.
 
-**手动升级**。下面的 `--upgrade` 命令只升级 Guard。使用这条路径时，先备份并将原有自定义逻辑合入新版 Clash 脚本，填写本机节点和端口，重载后手动选好节点。专用入口须由新脚本直接绑定策略组（`listeners[].proxy`）。仍使用 `IN-NAME` 入口规则的旧脚本无法通过预检。
+Automatic setup recognizes the original v1.2.0 and earlier Chinese preview templates with local node names and port changes. It can preserve a custom `main` that follows the standard protection functions and returns `applyClaudeProtection(config)`. If the protection functions were edited, a port conflicts or script ownership is unclear, setup stops and preserves the original file.
+
+### Manual Guard upgrade
+
+The `--upgrade` path updates Guard only. Back up the old extension, merge any custom logic into the new Clash template, enter the local nodes and port, reload and select a node manually. The new script must bind the listener to the group with `listeners[].proxy`. Legacy `IN-NAME` routing alone fails preflight.
 
 ```sh
-./安装.command --upgrade --check
-./安装.command --upgrade
+./Install.command --upgrade --check
+./Install.command --upgrade
 ```
 
-脚本确认现有安装属于本工具，并且新版本通过检查之后，才会替换程序并重启服务。日志和设置会保留，新增选项写入默认值，原设置备份为 `settings.json.bak`。升级失败时自动还原。
+The installer verifies ownership and checks the new version before replacing the executable and restarting the service. It keeps logs and settings, fills in defaults for new fields and saves the previous settings in `settings.json.bak`. A failed upgrade triggers rollback.
 
-- `--upgrade --check`：只检查能否升级，不做更改。
-- `--upgrade --reset-settings`：改用仓库目录中的 `settings.json`。
+- `--upgrade --check` checks whether the upgrade can proceed without applying it.
+- `--upgrade --reset-settings` uses `settings.json` from the project directory.
 
-默认升级读取 `~/Library/Application Support/ClaudeProxyGuard/settings.json`。1.2.0 的 `nodeType` 会保留，缺省动作模式补为 `enforce`，与 1.2.0 一样会自动退出。已明确写成 `alert-only` 的设置会保留，预检会醒目提示。
+By default, upgrades read `~/Library/Application Support/ClaudeProxyGuard/settings.json`. They keep the v1.2.0 `nodeType`. A missing action mode defaults to `enforce`, retaining the automatic quit behavior from v1.2.0. Preflight highlights an explicit `alert-only` setting and keeps it.
 
-## 失效时怎么处理
+## What happens when checks fail
 
-| 情况 | 强制模式下的处理 |
+| Condition | Default enforce behavior |
 | --- | --- |
-| Clash 退出、内核停止、直连或全局模式、TUN 关闭、入口或规则指向 `DIRECT`、UDP 跳过禁用组后落入直连 | 立即退出并通知 |
-| 专用端口丢失、入口绑定到其他出口、策略组成员不符、规则指向其他代理 | 通知并倒计时 10 秒，期间持续复查，恢复则取消 |
-| 核验无法完成，或规则无法判断 | 复核至少 30 秒且 3 轮，仍无法核验就立即退出 |
-| 控制接口持续无响应 | 最多等待 45 秒，然后立即退出 |
-| 还没有连接用过专用入口 | 待连接核验，不退出，也不显示为已保护 |
-| 节点离线，或专用组选中 `REJECT` | 不退出。此前核验过绑定时显示 `protected-offline`，否则保持待连接核验 |
+| Clash exits, the core stops, Direct or Global mode is active, TUN is off, the listener or rules lead to `DIRECT`, or UDP skips a disabled group and falls back to a direct route | Notify and request an immediate quit. |
+| The port is missing, the listener uses another proxy, group membership differs or rules route to another proxy | Notify and start a ten-second countdown. Keep checking and cancel on recovery. |
+| Verification cannot finish, or a rule cannot be evaluated | Recheck for at least 30 seconds and three polls. Quit immediately if the result is still unknown. |
+| The controller remains unresponsive | Wait up to 45 seconds, then quit immediately. |
+| No connection has used the listener | Wait for a connection. Keep processes running and leave the binding unverified. |
+| The selected node is offline or the group selects `REJECT` | Keep processes running. Report `protected-offline` if binding was verified previously. Otherwise wait for a connection. |
 
-倒计时用完后，在保护重新通过检查之前再次打开 Claude，会直接退出，不再倒计时。
+After a countdown expires, reopening Claude before checks recover triggers an immediate quit without another countdown.
 
-### 仅提醒模式
+### Alert-only mode
 
-把 `action.mode` 设为 `alert-only` 后，Guard 只发送通知，不会退出任何程序。失效持续时，每隔 `reminderSeconds` 秒再提醒一次。
+With `action.mode` set to `alert-only`, Guard leaves every program running and repeats the notification every `reminderSeconds` seconds while a problem persists.
 
-通知由系统自带的 `osascript` 发送，在「系统设置 → 通知」中可能显示为「脚本编辑器」。收不到通知时，请检查那里的权限。
+Guard uses the system `osascript` tool. Notifications may appear under **Script Editor** in **System Settings → Notifications**. Check those permissions if notifications are missing.
 
-### 规则如何核对
+### How Guard verifies routing
 
-Guard 先核对专用端口由当前内核监听，且没有其他程序占用。随后在 `/connections` 中查看经专用入口建立的连接。内核标明该连接由入口直接绑定到专用组，并且出口就是当前选中的节点，才算核验通过。仅靠普通规则、子规则或全局模式碰巧走到同一节点，不算通过。出口为直连时立即处置，出口为其他节点时按故障处理，备用节点也不例外。
+Guard first checks that the current core owns the dedicated port exclusively. It then inspects connections through the dedicated listener in `/connections`. The core must report a direct listener binding to the dedicated group and the currently selected exit node. Reaching that node through ordinary rules, subrules or Global mode is insufficient. A direct exit triggers immediate action. A different node, including the backup, counts as a fault.
 
-重载配置、切换模式或换节点后，旧证据失效，需要新连接重新核验。详见 [Mihomo 路由实现](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/tunnel/tunnel.go#L299-L307)。
+An observed reload, mode change or node switch invalidates prior evidence. Guard needs a new connection to verify the binding. See the [Mihomo routing implementation](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/tunnel/tunnel.go#L299-L307).
 
-Guard 按顺序检查 HTTPS、UDP 和进程规则，区分精确域名、更具体的后缀与其余子域名。只覆盖主域和 `api.` 无法通过。无法排除的关键词、通配符和正则会进入复核。专用组或节点不支持 UDP 时，Guard 跳过该出口继续检查，确认后续规则拒绝流量。明确直连优先于端口丢失等普通故障。
+Guard evaluates HTTPS, UDP and process rules in order. It distinguishes exact domains, more specific suffixes and other subdomains. Covering only the root and `api.` fails. Keywords, wildcards and regular expressions that cannot be ruled out trigger a recheck. If a group or node cannot carry UDP, Guard follows later rules to check that they reject the traffic. A confirmed direct path takes priority over ordinary issues such as a missing port.
 
-即时检查会模拟常见浏览器及已观察到的进程路径。守护程序还会核对实际连接的出口链。`browsersOutsidePin` 列出无法确认走专用组的浏览器。浏览器连接异常只提醒，不能据此退出其他 Claude 工作。
+A snapshot simulates common browser paths and processes seen so far. The daemon also checks actual connection chains. `browsersOutsidePin` lists browsers whose dedicated route could not be confirmed. A browser alert alone never causes Guard to quit other Claude work.
 
-`RULE-SET`、`GEOSITE`、公网 `IP-CIDR` 等规则的内容无法从接口得知。如果它们排在 Claude 规则前面，并且目标既不是专用组也不是 `REJECT`，Guard 会视为无法核验。把 Claude 规则放到最前面即可，模板已经这样做。
+The controller does not expose the full contents of `RULE-SET`, `GEOSITE` or public `IP-CIDR` rules. If one precedes the Claude rules and sends traffic anywhere other than the group or `REJECT`, Guard reports an unknown result. Keep the Claude rules first, as in the template.
 
-## 配置参考
+## Configuration reference
 
-修改已安装的 `settings.json` 后，Guard 会在约 1 秒内自动重新加载，也可以向进程发送 `SIGHUP`。新文件无效时继续使用原配置，并发送通知。`pinnedProxy` 为必填项。缺少、写错字段名或设为 `null` 都会被拒绝。
+Guard reloads the installed `settings.json` within about one second of an edit. You can also send `SIGHUP`. If the file is invalid, Guard sends a notification and keeps the previous settings. `pinnedProxy` is required. A missing, misspelled or null value is rejected.
 
-| 字段 | 默认值 | 说明 |
+| Field | Default | Meaning |
 | --- | --- | --- |
-| `policy` | `tun` | `tun` 要求 TUN 有效；另有 `system`、`either` |
-| `socketPath` | `auto` | Mihomo 控制套接字的绝对路径，或自动查找 |
-| `protectedDomains` | 见下 | 受保护域名，含所有子域名；填写后整体替换默认列表 |
-| `pinnedProxy.port` | 必填 | 专用入口端口，必须只监听 `127.0.0.1` |
-| `pinnedProxy.group` | 必填 | 专用策略组名称 |
-| `pinnedProxy.allowedNodes` | 必填 | 允许的节点名称 |
-| `pinnedProxy.allowedNodeTypes` | `["Vless"]` | 还可用 `Trojan`、`Hysteria2`、`Vmess`、`Shadowsocks`、`Tuic` 等 |
-| `pinnedProxy.allowedGroupTypes` | `["Selector"]` | 还可用 `URLTest`、`Fallback`。手动组首项必须是 `REJECT` |
-| `pinnedProxy.allowDialerProxy` | `false` | 是否允许节点使用上游 `dialer-proxy` |
-| `action.mode` | `enforce` | `enforce` 或 `alert-only` |
-| `action.countdownSeconds` | `10` | 非紧急失效的倒计时，0–120 |
-| `action.notifications` | `true` | 是否发送系统通知 |
-| `action.reminderSeconds` | `60` | 仅提醒模式和浏览器提醒的重复间隔 |
-| `action.cliKillGraceSeconds` | `3` | Claude Code 从 `SIGTERM` 到 `SIGKILL` 的等待时间 |
-| `targets.desktop.enabled` | `true` | 保护 Claude Desktop |
-| `targets.cli.enabled` | `true` | 保护 Claude Code |
-| `targets.cli.pathPatterns` | 内置 | 可执行文件路径，`*` 可跨目录；每项必须包含 `claude` |
-| `targets.cli.nodeScriptMarkers` | 内置 | 匹配 Node 或 Bun 入口脚本的路径后缀，忽略预加载参数和内联代码 |
-| `targets.browsers.enabled` | `true` | 浏览器提醒 |
-| `targets.browsers.pathPatterns` | 内置 | 自定义列表会替换内置列表。已有自定义列表时，可按需追加 `*/SunBrowser.app/*` 和 `*/AdsPower Global.app/*` |
-| `thresholds.recheckSeconds` / `recheckPolls` | `30` / `3` | 无法核验时的复核时长和次数 |
-| `thresholds.coreGraceSeconds` | `45` | 控制接口无响应时的最长等待，超时即退出 |
-| `thresholds.listenerRecheckSeconds` | `1` | 专用端口归属的复核间隔，1–60 |
-| `log.maxBytes` / `log.keepFiles` | `5242880` / `3` | 单个日志大小和保留的旧日志数量 |
-| `connectivity.enabled` | `true`（示例为 `false`） | 是否主动访问公网，探测节点连通性 |
+| `policy` | `tun` | Require TUN. Other choices are `system` and `either`. |
+| `socketPath` | `auto` | Discover the Mihomo control socket or supply its absolute path. |
+| `protectedDomains` | See below | Each domain includes all its subdomains. A custom list replaces all defaults. |
+| `pinnedProxy.port` | Required | The dedicated port must listen only on `127.0.0.1`. |
+| `pinnedProxy.group` | Required | Name of the dedicated group. |
+| `pinnedProxy.allowedNodes` | Required | Allowed node names. |
+| `pinnedProxy.allowedNodeTypes` | `["Vless"]` | Other supported types include `Trojan`, `Hysteria2`, `Vmess`, `Shadowsocks` and `Tuic`. |
+| `pinnedProxy.allowedGroupTypes` | `["Selector"]` | Also accepts `URLTest` and `Fallback`. Manual selectors must start with `REJECT`. |
+| `pinnedProxy.allowDialerProxy` | `false` | Allow an upstream `dialer-proxy`. |
+| `action.mode` | `enforce` | Choose `enforce` or `alert-only`. |
+| `action.countdownSeconds` | `10` | Delay for nonurgent failures, 0–120 seconds. |
+| `action.notifications` | `true` | Send system notifications. |
+| `action.reminderSeconds` | `60` | Repeat interval for alert-only and browser notifications. |
+| `action.cliKillGraceSeconds` | `3` | Delay between `SIGTERM` and `SIGKILL` for Claude Code. |
+| `targets.desktop.enabled` | `true` | Monitor Claude Desktop. |
+| `targets.cli.enabled` | `true` | Monitor Claude Code. |
+| `targets.cli.pathPatterns` | Built in | Executable paths. Each must contain `claude`. A wildcard `*` can span directories. |
+| `targets.cli.nodeScriptMarkers` | Built in | Match Node or Bun entry script suffixes and ignore preloads and inline code. |
+| `targets.browsers.enabled` | `true` | Enable browser alerts. |
+| `targets.browsers.pathPatterns` | Built in | Custom lists replace the defaults. Add `*/SunBrowser.app/*` and `*/AdsPower Global.app/*` to an existing list if needed. |
+| `thresholds.recheckSeconds` / `recheckPolls` | `30` / `3` | Minimum recheck time and poll count for unknown results. |
+| `thresholds.coreGraceSeconds` | `45` | Longest wait for an unresponsive controller before quitting. |
+| `thresholds.listenerRecheckSeconds` | `1` | Port ownership recheck interval, 1–60 seconds. |
+| `log.maxBytes` / `log.keepFiles` | `5242880` / `3` | Maximum log size and number of rotated logs to keep. |
+| `connectivity.enabled` | `true` (example uses `false`) | Allow active requests to the public network to check node connectivity. |
 
-默认保护的域名为 `claude.ai`、`claude.com`、`anthropic.com`、`anthropic.ai`、`claudeusercontent.com`、`claudemcpcontent.com`、`claudemcpclient.com`、`claude.app`、`claude.dev` 和 `clau.de`。示例配置没有写出这份列表，这样升级时能自动获得新增域名。修改列表时，请同步修改 Clash 脚本中的 `CLAUDE_DOMAINS`。
+The default domains are `claude.ai`, `claude.com`, `anthropic.com`, `anthropic.ai`, `claudeusercontent.com`, `claudemcpcontent.com`, `claudemcpclient.com`, `claude.app`, `claude.dev` and `clau.de`. The example omits the list to pick up future defaults on upgrade. When customizing the list, update `CLAUDE_DOMAINS` in the Clash script as well.
 
-## 查看状态和日志
+## Status and logs
 
-`./查看状态.command` 显示一次即时检查的结果和最近的日志。`verificationDetail` 指出没有通过的检查，例如 `rule#12:GeoSite host=claude.ai tcp` 表示第 12 条规则（从 0 开始计数）。
+Run `./Status.command` for a snapshot and recent log entries. `verificationDetail` identifies the failed check. For example, `rule#12:GeoSite host=claude.ai tcp` refers to rule index 12, counting from zero.
 
-入口和系统路径分开显示，请不要只看 `decision`。
+Read the listener and system paths separately alongside `decision`.
 
-| 字段 | 内容 |
+| Field | Information |
 | --- | --- |
-| `pinnedPortStatus` | 专用端口归属，以及入口绑定状态 `binding` 和最近观察时间 |
-| `systemPathStatus` | TUN、系统代理和分流规则。`monitored-only-no-preblock` 表示只监测，不能事先拦截 |
-| `browserStatus` | 正在访问 Claude 的浏览器，只提醒 |
-| `actionPolicy` | 当前模式、倒计时和 Claude Code 宽限时间 |
+| `pinnedPortStatus` | Port ownership, `binding` and the last observation time |
+| `systemPathStatus` | TUN, system proxy and routing checks. `monitored-only-no-preblock` indicates detection after the fact. |
+| `browserStatus` | Browsers currently accessing Claude, with alerts only |
+| `actionPolicy` | Action mode, countdown and Claude Code grace period |
 
-`binding` 为 `verified-by-connection` 时，表示最近一次观察到的连接绑定正确。`awaiting-connection` 表示待连接核验，`mismatch` 表示绑定不符，`direct` 表示直连，`unavailable` 表示本次无法检查。这条命令只看当前连接，空闲时通常显示待连接核验。后台守护的观察记录在日志中。
+| Binding | Meaning |
+| --- | --- |
+| `verified-by-connection` | The most recently observed connection had the expected binding. |
+| `awaiting-connection` | Guard needs a connection to check the binding. |
+| `mismatch` | The observed binding differs from the expected route. |
+| `direct` | A direct connection was observed. |
+| `unavailable` | Guard could not perform the check. |
 
-日志为安装目录中的 `guard.log`，使用本地时间，超过 5 MB 自动轮换。`stdout.log` 和 `stderr.log` 只用于记录程序崩溃等异常输出。
+The status command sees only current connections. When idle it commonly reports `awaiting-connection`. See the daemon log for earlier observations.
 
-## 卸载
+The installation directory contains `guard.log`. It uses local time and rotates at 5 MB by default. `stdout.log` and `stderr.log` capture unexpected output such as crashes.
+
+## Uninstall
 
 ```sh
-./卸载.command
+./Uninstall.command
 ```
 
-后台服务和启动项会被移除。程序、设置和日志移到同级的 `ClaudeProxyGuard-已停用-日期` 文件夹，确认不需要后可自行删除。
+This removes the background service and login item. The old executable, settings and logs move to a sibling directory named `ClaudeProxyGuard-disabled-YYYYMMDD-HHMMSS`. Delete it after confirming you no longer need it.
 
-## 开发
+## Development
 
 ```sh
 swift build -c release
 swift test
 node --test Claude-Clash/test/rules.test.cjs
 zsh Tests/Integration/preflight.zsh
-python3 Tests/Integration/mihomo.py
+/usr/bin/python3 -I Tests/Integration/installer.py
+zsh Tests/Integration/firewall.zsh
+python3 Tests/Integration/mihomo.py /path/to/mihomo
+/usr/bin/python3 -I Tests/Integration/installer_mihomo.py /path/to/mihomo
 ```
 
-最后一项需要 Python 3、Node.js 18 或更新版本，以及本机 Mihomo。可将内核可执行文件路径作为参数传入。测试使用独立临时目录、控制套接字和三个回环接收端（主节点、备用节点、直连目标），关闭测试内核的 TUN、DNS，在判断层模拟 TUN 有效。
+Use a Swift toolchain with Swift Testing, Node.js 18 or later, Python 3 and a local Mihomo binary. The Mihomo routing suite uses a temporary directory, a private control socket and three loopback endpoints for the preferred node, backup and direct destination. The test core runs with TUN and DNS disabled. The decision layer simulates an active TUN.
 
-Swift 测试只需 Command Line Tools，Clash 脚本测试需要 Node.js 18 或更新版本。`.build/release/claude-proxy-guard --config settings.json --dry-run` 会持续监测，但只输出将要执行的动作。
+`.build/release/claude-proxy-guard --config settings.json --dry-run` monitors continuously and prints the actions Guard would take without executing them.

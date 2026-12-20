@@ -3,7 +3,7 @@ import Testing
 @testable import GuardCore
 
 @Suite struct ReviewTests {
-    @Test("两个精确域名无法覆盖全部子域名")
+    @Test("Two exact domains cannot cover all subdomains")
     func exactDomainsDontCoverAllSubdomains() {
         let two = [rule("Domain", "claude.ai", group), rule("Domain", "api.claude.ai", group)]
         let rules = two + Array(domainRules.dropFirst()) + [rule("Match", "", "DIRECT")]
@@ -12,7 +12,7 @@ import Testing
         #expect(verdict(rules) != .pinned)
     }
 
-    @Test("关键字直连规则可能只影响某个子域名")
+    @Test("A DIRECT keyword rule can affect a single subdomain")
     func catchesKeywordOnSubdomain() {
         let rules = [rule("DomainKeyword", "statsig", "DIRECT")] + domainRules
         let flow = RuleMatcher.Flow(host: "statsig.anthropic.com", udp: false, process: nil)
@@ -20,7 +20,7 @@ import Testing
         #expect(verdict(rules) != .pinned)
     }
 
-    @Test("已识别的浏览器连接走直连时不能判为已保护")
+    @Test("An observed direct browser connection cannot count as protected")
     func browserFlowConflict() {
         let path = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
         let rules = [rule("ProcessName", "Google Chrome Helper", "DIRECT")] + domainRules
@@ -34,7 +34,7 @@ import Testing
         #expect(verdict(rules) != .pinned)
     }
 
-    @Test("热重载时丢失专用代理配置应保留旧设置")
+    @Test("Keep the last settings when a hot reload drops the dedicated proxy")
     func missingPinOnReload() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -47,7 +47,7 @@ import Testing
         start.targets.cli.enabled = false
         try JSONEncoder().encode(start).write(to: file)
         let daemon = GuardDaemon(settings: start, configPath: file.path, dryRun: true, logger: GuardLogger(path: nil))
-        daemon.reading = true // 本测试只验证配置切换，阻止后台轮询。
+        daemon.reading = true // Block background polling while the test swaps settings.
         var changed = start
         changed.pinnedProxy = nil
         try JSONEncoder().encode(changed).write(to: file)
@@ -62,19 +62,19 @@ import Testing
         return findClaudeCLI(TargetSettings.CLI(), table: table, user: 501).contains(pid)
     }
 
-    @Test("Node 内联代码引用包名不能成为退出目标")
+    @Test("Inline Node code mentioning the package name is never a quit target")
     func nodeEvalIsNotClaude() {
         let argv = ["node", "-e", "const p = '@anthropic-ai/claude-code/cli.js'; setInterval(()=>{}, 2000)"]
         #expect(!detectedAsClaude(argv))
     }
 
-    @Test("Node 预加载参数不能掩盖实际入口脚本")
+    @Test("Node preload arguments do not hide the entry script")
     func preloadValueIsNotTheMainScript() {
         let argv = ["node", "--require", "./hook.js", "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js"]
         #expect(detectedAsClaude(argv))
     }
 
-    @Test("从仅提醒切换到强制模式，普通故障应重新开始倒计时")
+    @Test("Switching from monitor to enforce restarts the countdown for ordinary failures")
     func actionModeChangeShouldStartCountdown() {
         var planner = ActionPlanner(), action = ActionSettings()
         action.mode = .alertOnly
@@ -87,12 +87,12 @@ import Testing
         #expect(second == .warn(seconds: 10))
     }
 
-    @Test("某个域名走其他代理时，另一个域名的直连仍应优先处理")
+    @Test("A direct route takes priority over another domain using the wrong proxy")
     func firstNonDirectFailureDoesNotMaskDirect() {
         let rules = [rule("DomainSuffix", "anthropic.ai", "OTHER"),
                      rule("DomainSuffix", "claude.ai", "DIRECT")] + domainRules
         guard case .misrouted(let target, _) = verdict(rules) else {
-            Issue.record("未识别出分流错误")
+            Issue.record("Missed a routing error")
             return
         }
         #expect(leadsToDirect(target, proxies: ["OTHER": ["type": "Vless"]]))
