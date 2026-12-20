@@ -56,7 +56,7 @@ guard_require_protected() {
         # 没有连接时不主动探测，只能确认静态配置，不能说入口已核验。
         if [[ "$decision" == configured-awaiting-connection && "$pin" == awaiting-connection && "$binding" == awaiting-connection ]]; then
             print -r -- '专用入口待连接核验：节点、规则、TUN 和端口归属均已通过，但还没有连接能证实入口绑定。'
-            print -r -- 'Claude Code 首次经专用端口联网时，Guard 会自动核验。绑定不符会按当前动作模式处理。'
+            print -r -- 'Guard 观察到专用端口的连接后会核验绑定。浏览器只提醒，不会自动关闭。'
             return 0
         fi
     fi

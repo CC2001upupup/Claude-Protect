@@ -111,7 +111,7 @@ func pinnedPortStatus(_ s: Snapshot, pin: PinnedProxy) -> [String: Any] {
     return status
 }
 
-/// Desktop and browsers enter through TUN or the general port and depend on the rules.
+/// Only connections entering through TUN or the general port depend on the rules.
 func systemPathStatus(_ s: Snapshot, settings: Settings) -> [String: Any] {
     let rulesProblem = [.pinRules, .pinGroup, .pinUnverified].contains(s.pinnedIssue)
     let checked = s.coreAvailable && !s.directMode && s.proxyMode == "rule" && s.pinnedSelection != nil
@@ -120,7 +120,7 @@ func systemPathStatus(_ s: Snapshot, settings: Settings) -> [String: Any] {
         "tun": s.tun, "tunDevice": s.tunDevice ?? "", "systemProxy": s.systemProxy,
         "rules": rulesProblem ? (s.pinnedIssue == .pinUnverified ? "unknown" : "invalid") : (checked ? "static-check-passed" : "not-checked"),
         "guarantee": "monitored-only-no-preblock",
-        "note": "Guard 只能在检测到异常后退出 Claude，检测前的流量可能已经离开。切到直连或全局模式时，Desktop 和浏览器不受专用入口保护"
+        "note": "Guard 检测到异常后才能退出 Claude，对浏览器只提醒。切到直连或全局模式时，经系统代理或 TUN 的连接可能绕过专用组"
     ]
 }
 
