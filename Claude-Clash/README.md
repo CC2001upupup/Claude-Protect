@@ -34,6 +34,8 @@ cp -n settings.example.json settings.json
 
 ## AdsPower
 
+**使用 AdsPower 的环境必须完成代理设置和出口验证。** [安装器](../README.md#adspower)可以通过本地 API 设置单个环境。未自动完成时须手动执行下面全部步骤。自动写入成功后仍须完成第 3、4 步。
+
 只为需要使用 Claude 专用节点的环境设置代理。该环境交给代理的其他网站请求也会走同一个节点。Guard 不会自动更改 AdsPower 的设置。
 
 1. 在「环境管理」中核对环境编号，记下原代理设置。打开该行的「修改代理」，选择「自定义」。

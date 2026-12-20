@@ -19,6 +19,7 @@ jobs:
       - run: swift test
       - run: node --test Claude-Clash/test/rules.test.cjs
       - run: zsh Tests/Integration/preflight.zsh
+      - run: /usr/bin/python3 -I Tests/Integration/installer.py
       - name: Check shell scripts
         run: for file in lib/common.zsh *.command; do zsh -n "$file"; done
 
@@ -34,3 +35,4 @@ jobs:
           node-version: 22
       - run: brew install mihomo
       - run: python3 Tests/Integration/mihomo.py "$(brew --prefix mihomo)/bin/mihomo"
+      - run: /usr/bin/python3 -I Tests/Integration/installer_mihomo.py "$(brew --prefix mihomo)/bin/mihomo"

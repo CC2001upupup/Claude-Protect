@@ -37,6 +37,8 @@ Clash 和 Guard 各自承担一部分工作。
 - macOS 12 或更新版本（Intel 需要 macOS 14），并安装 Xcode Command Line Tools。程序在本机编译和签名。
 - Clash Verge Rev 使用规则模式，开启 TUN 和自动路由。
 
+首次安装推荐双击 [安装.command](安装.command)，按[一键安装说明](README.md#一键安装)操作。使用 AdsPower 时还必须[设置并验证目标环境](README.md#adspower)。下文介绍手动配置流程。
+
 ## 第一步：配置 Clash
 
 按 [Clash 规则说明](Claude-Clash/README.md) 使用 [`Claude-Clash/clash-verge.js`](Claude-Clash/clash-verge.js)。它会新增 `CLAUDE_PROXY_OR_BLOCK` 策略组、专用入口、分流规则和 DNS 设置，并保留订阅原有的规则。
@@ -60,7 +62,7 @@ cp -n settings.example.json settings.json
 通过后保存当前工作，再安装：
 
 ```sh
-./安装.command
+./安装.command --guard-only
 ./查看状态.command
 ```
 
