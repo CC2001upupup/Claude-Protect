@@ -119,7 +119,8 @@ policy=tun、socketPath=auto、connectivity.enabled=false，
 pinnedProxy 的 port、group、allowedNodes 和 allowedNodeTypes 与实际配置逐项对应，
 VLESS 节点写 ["Vless"]。action.mode 默认为 enforce，保护失效或持续无法核验时会退出 Claude。
 安装前提醒我保存工作。只有我明确要求时才改为 alert-only。先核对旧版本和安装目录。
-已有 Guard（含 1.2.0）时，先同步新版 Clash 脚本。升级默认读取 ~/Library/Application Support/ClaudeProxyGuard/settings.json。
+v1.2.0 标准扩展可直接双击新版安装.command 升级，自动完成后不重复执行下方手动升级步骤。
+手动升级时先同步新版 Clash 脚本。升级默认读取 ~/Library/Application Support/ClaudeProxyGuard/settings.json。
 缺少 action.mode 时补为 enforce，已有明确模式会保留。核对已安装配置和预检显示的模式及 CLI 开关。
 执行 ./安装.command --upgrade --check 预检，通过后去掉 --check 升级，原设置和日志会保留。
 禁止盲目卸载、覆盖或同时启动两份正式服务。

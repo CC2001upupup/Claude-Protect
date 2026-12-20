@@ -226,6 +226,7 @@ class Installation:
         if self.upgrade:
             watch(self.guard / "claude-proxy-guard")
             watch(self.guard / "VERSION")
+            watch(self.guard / "ClaudeProxyGuard.swift", optional=True)
             watch(self.guard / "settings.json.bak", optional=True)
         elif (ROOT / "settings.json").exists():
             self.previous = config_file(ROOT / "settings.json")

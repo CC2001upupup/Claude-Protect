@@ -18,6 +18,18 @@ MARK = "// Claude-Protect managed v1 "
 BEGIN = "// BEGIN original subscription script\n"
 END = "// END original subscription script\n"
 
+# v1.2.0, commit 6e7d47b. The fixture is identical to the published script.
+# Fingerprint the protection functions separately from a user's main().
+V120_PREFIX = "5937b5d2b16679e1e9b6ebc5f29096d38f0993d2fcec1b34b039690f9afd5e0d"
+V120_RULES = "e14de783d61136985739fd5552967a6d74e31720f29db9ac900d352dde5f756e"
+
+# Accept literal names only. A greedy .* would also erase code between two arrays.
+JS_STRING = r"""(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*')"""
+NODE_LIST = re.compile(
+    rf"^var[ \t]+CLAUDE_NODE_NAMES\s*=\s*\[\s*(?:{JS_STRING}\s*(?:,\s*{JS_STRING}\s*)*,?)?\s*\]\s*;[ \t]*$",
+    re.M)
+PORT = re.compile(r"^var[ \t]+CLAUDE_PORT\s*=\s*([1-9][0-9]{0,4})\s*;[ \t]*$", re.M)
+
 
 class SetupError(Exception):
     pass
@@ -120,16 +132,24 @@ def original_extension(source):
         require(header == MARK + sha256(body.encode()).hexdigest() and body.count(BEGIN) == body.count(END) == 1,
                 "自动生成的扩展已被手工修改，已停止以免覆盖。")
         return body.split(BEGIN, 1)[1].split(END, 1)[0], True
-    # Recognize the exact shipped template, including the previous manual
-    # integration that preserved a user's main() with a wrapped return value.
-    neutral = re.sub(r"^var CLAUDE_NODE_NAMES = \[.*\];$", "var CLAUDE_NODE_NAMES = [];", source, count=1, flags=re.M)
-    neutral = re.sub(r"^var CLAUDE_PORT = \d+;$", "var CLAUDE_PORT = 17897;", neutral, count=1, flags=re.M)
+    # Only normalize the two editable declarations in the shipped header.
+    # Keep the original, unnormalized text for unrelated extensions.
+    text = source.removeprefix("\ufeff").replace("\r\n", "\n").rstrip() + "\n"
+    header, boundary, functions = text.partition("function claudeEligibleNodes(")
+    header = NODE_LIST.sub("var CLAUDE_NODE_NAMES = [];", header, count=1)
+    header = PORT.sub(lambda m: "var CLAUDE_PORT = 17897;" if int(m[1]) <= 65535 else m[0], header, count=1)
+    neutral = header + boundary + functions
     default = template_for([], 17897)
-    if neutral == default:
-        return "", True
-    prefix = default.split("function main(", 1)[0]
-    if neutral.startswith(prefix):
-        old = neutral[len(prefix):]
+    current = default.split("function main(", 1)[0]
+    if neutral.startswith(current):
+        old = neutral[len(current):]
+    else:
+        # Delimit the frozen v1.2.0 implementation, independent of future v2 changes.
+        prefix, end, tail = neutral.partition("  config.dns = dns;\n  return config;\n}\n\n")
+        old = tail if end and sha256((prefix + end).encode()).hexdigest() == V120_PREFIX else None
+    if old is not None:
+        if old == default[len(current):]:
+            return "", True
         if old.count("return applyClaudeProtection(config);") == 1:
             return old.replace("return applyClaudeProtection(config);", "return config;"), True
     require(not any(tag in source for tag in [MARK, BEGIN, END, GROUP, LISTENER, "applyClaudeProtection"]),
@@ -156,9 +176,17 @@ def render(config, source, names, port):
     groups = [g for g in config.get("proxy-groups", []) if g.get("name") == GROUP]
     listeners = [l for l in config.get("listeners", []) if l.get("name") == LISTENER]
     require(not (groups or listeners) or (known and len(groups) == len(listeners) == 1
-            and groups[0].get("type") == "select" and listeners[0].get("proxy") == GROUP
+            and groups[0].get("type") == "select" and groups[0].get("disable-udp") is True
+            and listeners[0].get("type") == "mixed" and listeners[0].get("udp") is False
+            and listeners[0].get("proxy") == GROUP
             and listeners[0].get("listen") == "127.0.0.1" and listeners[0].get("port") == port),
             "检测到未知同名策略组、监听器或端口变化，请核对原有配置。")
+    # The running config already contains the old script's 30 prepended rules.
+    # Remove only that exact block, including the retired Code path regex.
+    # The caller retains the original bytes for rollback.
+    rules = config.get("rules") or []
+    if known and len(rules) >= 30 and sha256("\n".join(rules[:30]).encode()).hexdigest() == V120_RULES:
+        config = {**config, "rules": rules[30:]}
     template = template_for(names, port)
     script = wrap_extension(original, template)
     data = {"script": script, "template": template, "config": json.dumps(config, allow_nan=False)}

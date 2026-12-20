@@ -27,6 +27,13 @@ function main(config, profileName) {
   return config;
 }
 """
+V120 = (Path(__file__).parent / "fixtures/clash-verge-v1.2.0.js").read_text()
+
+
+def run_fixture(source, config):
+    # Only execute the committed release fixture or locally generated test cases.
+    script = source + "\nconsole.log(JSON.stringify(main(" + json.dumps(config) + ",'123')));"
+    return json.loads(subprocess.check_output(["node", "-"], input=script, text=True))
 
 
 def base_config():
@@ -219,6 +226,110 @@ items:
             clash.render({"listeners": [{"name": clash.LISTENER}]}, EXTENSION, NODES, 17897)
         previous = template.split("function main(", 1)[0] + EXTENSION.replace("return config;", "return applyClaudeProtection(config);")
         self.assertEqual(clash.original_extension(previous), (EXTENSION, True))
+
+    def legacy_setup(self, port):
+        source = V120.replace(" = [];", " = " + json.dumps(NODES) + ";", 1)
+        source = source.replace("CLAUDE_PORT = 17897", f"CLAUDE_PORT = {port}")
+        self.script.write_text(source)
+        self.core.config = run_fixture(source, base_config())
+        self.core.current = NODES[0]
+        self.runtime.write_bytes(json_bytes(self.core.config))
+        guard = self.support / "ClaudeProxyGuard"
+        guard.mkdir()
+        (guard / "settings.json").write_bytes(json_bytes({
+            "policy": "tun", "socketPath": "auto", "connectivity": {"enabled": False},
+            "pinnedProxy": {"port": port, "group": GROUP, "nodeType": "Vless", "allowedNodes": NODES},
+            "action": {"mode": "alert-only"}}))
+        (guard / "VERSION").write_text("Claude TUN Guard 1.2.0\n")
+        (guard / "claude-proxy-guard").write_text("fixture")
+        (guard / "ClaudeProxyGuard.swift").write_text("// v1.2.0 source fixture\n")
+        agent = self.home / "Library/LaunchAgents/local.claude-proxy-guard.plist"
+        agent.parent.mkdir()
+        agent.write_text("fixture")
+
+    def test_v120_direct_upgrade_matches_a_clean_v2_install(self):
+        self.legacy_setup(18999)
+        old = self.script.read_bytes()
+        before = self.runtime.read_bytes()
+        plan = self.prepared()
+        self.assertTrue(plan.upgrade and plan.reload)
+        self.assertEqual(plan.port, 18999)
+        self.assertEqual(self.script.read_bytes(), old)
+        self.assertEqual(self.runtime.read_bytes(), before)
+        self.assertEqual(self.core.calls, [])
+        expected = run_fixture(clash.template_for(NODES, 18999), base_config())
+        self.assertEqual(json.loads(plan.payload), expected)
+        self.assertEqual(run_fixture(plan.extension.decode(), base_config()), expected)
+        self.assertEqual(expected["proxy-groups"][0]["proxies"], ["REJECT"] + NODES)
+        settings = json.loads(plan.settings)
+        self.assertEqual(settings["action"]["mode"], "alert-only")
+        self.assertEqual(settings["pinnedProxy"]["nodeType"], "Vless")
+        self.assertEqual(json.loads(plan.code_data)["sandbox"]["network"]["socksProxyPort"], 18999)
+        backup = install.backup_directory(self.support)
+        plan.apply(self.work, backup, lambda _, upgrade: self.assertTrue(upgrade))
+        self.assertEqual((backup / self.script.relative_to(self.home)).read_bytes(), old)
+        self.assertEqual((backup / self.runtime.relative_to(self.home)).read_bytes(), before)
+        saved_source = backup / (plan.guard / "ClaudeProxyGuard.swift").relative_to(self.home)
+        self.assertEqual(saved_source.read_text(), "// v1.2.0 source fixture\n")
+        self.assertFalse(self.prepared().reload)
+
+    def test_v120_upgrade_failure_restores_script_rules_code_and_selection(self):
+        self.legacy_setup(17897)
+        paths = [self.script, self.runtime, self.code]
+        before = [p.read_bytes() for p in paths]
+        self.core.current = NODES[1]
+        plan = self.prepared()
+        def fail(work, upgrade):
+            self.assertTrue(upgrade)
+            self.assertEqual(self.core.current, NODES[0])
+            raise SetupError("verification failed")
+        with self.assertRaisesRegex(SetupError, "verification failed"):
+            plan.apply(self.work, install.backup_directory(self.support), fail)
+        self.assertEqual([p.read_bytes() for p in paths], before)
+        self.assertEqual(self.core.config, json.loads(before[1]))
+        self.assertEqual(self.core.current, NODES[1])
+
+    def test_v120_literal_settings_and_line_endings(self):
+        custom = V120.replace(" = [];", """ = [
+  "A, B", 'C [D]', "引号\\"",
+];""", 1).replace("CLAUDE_PORT = 17897", "CLAUDE_PORT=18999")
+        for source in [V120, custom, "\ufeff" + custom.replace("\n", "\r\n").rstrip()]:
+            self.assertEqual(clash.original_extension(source), ("", True))
+
+    def test_v120_local_main_preserves_custom_logic(self):
+        merged = V120.split("function main(", 1)[0] + EXTENSION.replace(
+            "return config;", "return applyClaudeProtection(config);")
+        self.assertEqual(clash.original_extension(merged), (EXTENSION, True))
+        new, _ = clash.render(base_config(), merged, NODES, 17897)
+        self.assertEqual(run_fixture(new.decode(), base_config())["custom"], "kept123")
+
+    def test_unknown_legacy_code_is_not_overwritten(self):
+        self.legacy_setup(17897)
+        before = self.runtime.read_bytes()
+        for source in [V120.replace("nodes.concat", "custom.concat"),
+                       V120.replace(" = [];", " = [chooseNode()];", 1),
+                       V120.replace(" = [];", " = []; configure(); var more = [];", 1),
+                       V120.replace("var CLAUDE_PORT = 17897;", "var CLAUDE_PORT = 0;"),
+                       V120.replace("1.2.0", "1.2.1"),
+                       V120.replace("applyClaudeProtection(config);", "custom(config);")]:
+            self.script.write_text(source)
+            with self.assertRaises(SetupError):
+                self.prepared()
+            self.assertEqual(self.script.read_text(), source)
+            self.assertEqual(self.runtime.read_bytes(), before)
+            self.assertFalse(self.core.calls)
+
+    def test_v120_keeps_custom_rules_and_rejects_ambiguous_listener(self):
+        self.legacy_setup(17897)
+        old = self.core.config
+        extra = "DOMAIN-SUFFIX,custom.example,General"
+        old["rules"].insert(30, extra)
+        _, upgraded = clash.render(old, self.script.read_text(), NODES, 17897)
+        self.assertEqual(upgraded["rules"][-3:], [extra] + base_config()["rules"])
+        for change in [{"port": 17900}, {"udp": True}, {"type": "socks"}, {"listen": "0.0.0.0"}]:
+            listener = {**old["listeners"][0], **change}
+            with self.assertRaises(SetupError):
+                clash.render({**old, "listeners": [listener]}, self.script.read_text(), NODES, 17897)
 
     def test_code_and_guard_follow_custom_port(self):
         opt = json.loads(install.code_settings(None, 18999))
