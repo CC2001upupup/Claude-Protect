@@ -1,5 +1,6 @@
 {
   "policy": "tun",
+  "reopenAfterProtection": true,
   "socketPath": "auto",
   "connectivity": {
     "enabled": false
@@ -24,7 +25,7 @@
   },
   "targets": {
     "desktop": { "enabled": true },
-    "cli": { "enabled": true },
+    "cli": { "enabled": false },
     "browsers": { "enabled": true }
   },
   "thresholds": {

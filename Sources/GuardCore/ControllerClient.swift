@@ -2,16 +2,16 @@ import Darwin
 import Foundation
 
 func waitForIO(_ fd: Int32, events: Int16, deadline: UInt64) -> Bool {
-    while DispatchTime.now().uptimeNanoseconds < deadline {
+    // If the worker was descheduled, consume bytes already queued at the
+    // deadline. A zero-time poll does not extend the blocking budget.
+    while true {
         let now = DispatchTime.now().uptimeNanoseconds
-        guard now < deadline else { return false }
-        let milliseconds = Int32(max(1, (deadline - now) / 1_000_000))
+        let milliseconds = now < deadline ? Int32(max(1, (deadline - now) / 1_000_000)) : 0
         var descriptor = pollfd(fd: fd, events: events, revents: 0)
         let result = poll(&descriptor, 1, milliseconds)
         if result > 0 { return descriptor.revents & (events | Int16(POLLHUP)) != 0 }
-        if result == 0 || errno != EINTR { return false }
+        if result == 0 || errno != EINTR || milliseconds == 0 { return false }
     }
-    return false
 }
 
 struct ControllerReply {

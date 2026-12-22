@@ -10,6 +10,39 @@ struct VerifiedTUN {
 
 enum TUNEvidence { case active, tunnelDown, coreDown, inconclusive }
 
+/// Unknown is deliberately different from both "offline" and "ready".
+/// Any non-loopback IPv4/IPv6 address outside the expected tunnel counts as
+/// potential egress. A link-local address alone cannot authorize a relaunch.
+enum Uplink { case present, absent, unknown }
+
+func uplinkState(excluding device: String) -> Uplink {
+    var interfaces: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&interfaces) == 0, let first = interfaces else { return .unknown }
+    defer { freeifaddrs(interfaces) }
+    var current: UnsafeMutablePointer<ifaddrs>? = first
+    var sawTunnel = false, sawOther = false
+    while let entry = current {
+        defer { current = entry.pointee.ifa_next }
+        let flags = entry.pointee.ifa_flags
+        guard flags & UInt32(IFF_UP) != 0, flags & UInt32(IFF_LOOPBACK) == 0,
+              let address = entry.pointee.ifa_addr else { continue }
+        let family = Int32(address.pointee.sa_family)
+        guard family == AF_INET || family == AF_INET6 else { continue }
+        let name = String(cString: entry.pointee.ifa_name)
+        if name == device { sawTunnel = true; continue }
+        sawOther = true
+        guard flags & UInt32(IFF_RUNNING) != 0, !name.hasPrefix("utun") else { continue }
+        var ip = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        guard getnameinfo(address, socklen_t(address.pointee.sa_len), &ip, socklen_t(ip.count),
+                          nil, 0, NI_NUMERICHOST) == 0 else { continue }
+        let host = String(cString: ip)
+        if !host.hasPrefix("fe80:") && !host.hasPrefix("169.254.") && host != "::" && host != "0.0.0.0" {
+            return .present
+        }
+    }
+    return sawTunnel && !sawOther ? .absent : .unknown
+}
+
 func routeInterface(for destination: String) -> String? {
     // Query the kernel routing table. This command does not send a packet.
     let process = Process()

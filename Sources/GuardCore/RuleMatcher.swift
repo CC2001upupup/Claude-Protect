@@ -10,6 +10,7 @@ struct ClaudeProcessProfile: Equatable {
         if targets.desktop.enabled {
             let app = "/Applications/Claude.app/Contents/"
             paths.insert(app + "MacOS/Claude")
+            paths.insert(expandHome("~/Library/Application Support/Claude/claude-code-fixed/a/claude.app/Contents/MacOS/claude"))
             for helper in ["Claude Helper", "Claude Helper (Renderer)", "Claude Helper (GPU)", "Claude Helper (Plugin)"] {
                 paths.insert(app + "Frameworks/\(helper).app/Contents/MacOS/\(helper)")
             }

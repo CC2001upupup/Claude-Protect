@@ -45,8 +45,9 @@ enum SelfTest {
             planner.next(decision: decision, immediate: decision.isImmediate, verified: !decision.shouldTerminate,
                          hasTargets: true, settings: action, now: now)
         }
-        check("Countdown and immediate quit", step(.pinPort, 0) == .warn(seconds: 10) && step(.healthy, 5) == .recovered &&
-            step(.pinPort, 6) == .warn(seconds: 10) && step(.pinPort, 16) == .terminate && step(.tunOff, 17) == .terminate)
+        check("Countdown and immediate quit", step(.pinGroup, 0) == .warn(seconds: 10) && step(.healthy, 5) == .recovered &&
+            step(.pinGroup, 6) == .warn(seconds: 10) && step(.pinGroup, 16) == .terminate &&
+            step(.healthy, 17) == .none && step(.pinPort, 18) == .terminate && step(.tunOff, 19) == .terminate)
 
         check("Core process identification", executablePath(for: getpid()).map {
             ApplicationProcessMonitor(expectedPaths: [$0]).isRunning() } == true && processOwner(getpid()) == getuid())

@@ -272,6 +272,7 @@ struct LogSettings: Codable {
 
 struct Settings: Codable {
     var policy: Policy = .tun
+    var reopenAfterProtection = false
     var socketPath = "auto"
     var protectedDomains = defaultProtectedDomains
     var connectivity = ConnectivitySettings()
@@ -285,6 +286,7 @@ struct Settings: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         policy = try c.decodeIfPresent(Policy.self, forKey: .policy) ?? policy
+        reopenAfterProtection = try c.decodeIfPresent(Bool.self, forKey: .reopenAfterProtection) ?? false
         socketPath = try c.decodeIfPresent(String.self, forKey: .socketPath) ?? socketPath
         protectedDomains = try c.decodeIfPresent([String].self, forKey: .protectedDomains)?.map { $0.lowercased() } ?? protectedDomains
         connectivity = try c.decodeIfPresent(ConnectivitySettings.self, forKey: .connectivity) ?? connectivity
@@ -292,6 +294,8 @@ struct Settings: Codable {
         thresholds = try c.decodeIfPresent(Thresholds.self, forKey: .thresholds) ?? thresholds
         action = try c.decodeIfPresent(ActionSettings.self, forKey: .action) ?? action
         targets = try c.decodeIfPresent(TargetSettings.self, forKey: .targets) ?? targets
+        // Legacy Desktop-only 1.2.2 files predate the CLI target switch.
+        if reopenAfterProtection && !c.contains(.targets) { targets.cli.enabled = false }
         log = try c.decodeIfPresent(LogSettings.self, forKey: .log) ?? log
     }
 

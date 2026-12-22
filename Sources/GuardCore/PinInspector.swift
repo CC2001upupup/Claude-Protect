@@ -83,8 +83,18 @@ final class Inspector {
     let listeners: ListenerCache
     private let verdicts = RuleVerdictCache()
     private var binding = BindingTracker()
+    private let reads: ControlReads?
 
-    init(listeners: ListenerCache = ListenerCache()) { self.listeners = listeners }
+    init(listeners: ListenerCache = ListenerCache(), reads: ControlReads? = nil) {
+        self.listeners = listeners
+        self.reads = reads
+    }
+
+    func invalidate() {
+        listeners.invalidate()
+        binding = BindingTracker()
+        reads?.invalidate()
+    }
 
     func inspectPin(_ pin: PinnedProxy, settings: Settings, processes: ClaudeProcessProfile, config: [String: Any],
                     sample: inout Snapshot, retry: Bool) -> Decision? {
@@ -115,16 +125,24 @@ final class Inspector {
         }
         let owned = listeners.owns(port: pin.port, core: peer, now: uptimeSeconds(),
                                    interval: settings.thresholds.listenerRecheckSeconds, force: retry)
+        sample.listenerOwned = owned == true
         if owned == nil { record(.pinUnverified, "listener-table:unavailable") }
         if owned == false { record(.pinPort, "listener:missing-or-wrong-owner") }
         // Read before the selection; see BindingTracker.observe.
-        var connectionIssue: String?
-        let connections = readFromCore("/connections", socketPath: socketPath, peer: peer, timeout: 0.7, detail: &connectionIssue)
-            .map { connectionRows($0).compactMap { PinnedConnection(row: $0, port: pin.port) } }
-        if connections == nil { record(.pinUnverified, connectionIssue ?? "/connections:invalid-response") }
+        let tables = reads?.read(socket: socketPath, peer: peer)
+        let connectionData = tables == nil
+            ? ControlReads.live("/connections", socketPath, peer, retry ? 3 : 0.7) : tables?.connections
+        let rows = connectionData?.object.flatMap { data -> [[String: Any]]? in
+            if data["connections"] is NSNull { return [] }
+            return data["connections"] as? [[String: Any]]
+        }
+        let connections = rows?.compactMap { PinnedConnection(row: $0, port: pin.port) }
         if connections?.contains(where: \.isDirect) == true {
             sample.listenerCheck = .direct
             record(.pinBinding, "listener:direct-connection", direct: true)
+        }
+        if settings.targets.desktop.enabled, let rows, directDesktopFlow(rows, domains: settings.protectedDomains) {
+            record(.pinRules, "desktop:direct-connection", direct: true)
         }
         let groups = readFromCore("/proxies", socketPath: socketPath, peer: peer, timeout: 0.7,
                                   detail: &sample.verificationDetail)
@@ -142,6 +160,7 @@ final class Inspector {
             record(.pinUnverified, sample.verificationDetail)
         } else if let selected = verifiedSelection(pin, proxies: proxies) {
             sample.pinnedSelection = selected
+            sample.nodeAlive = selected != "REJECT" && proxies[selected]?["alive"] as? Bool == true
             if selected == "REJECT" { sample.offlineReason = "selector-reject" }
             else if proxies[selected]?["alive"] as? Bool == false { sample.offlineReason = "node-reported-offline" }
         } else {
@@ -153,10 +172,10 @@ final class Inspector {
         if !skipGroupUDP && (groupUDP == nil || nodeUDP == nil) {
             record(.pinUnverified, "selector:missing-udp-capability")
         }
-        var ruleIssue: String?
-        let response = readFromCore("/rules", socketPath: socketPath, peer: peer,
-                                    timeout: retry ? 1.6 : 0.7, detail: &ruleIssue)
-        if let rules = response?["rules"] as? [[String: Any]] {
+        let ruleData = tables == nil
+            ? ControlReads.live("/rules", socketPath, peer, retry ? 3 : 0.7) : tables?.rules
+        let rules = ruleData?.object?["rules"] as? [[String: Any]]
+        if let rules {
             var directTargets: Set<String> = ["DIRECT"]
             for name in proxies.keys where leadsToDirect(name, proxies: proxies) { directTargets.insert(name) }
             switch verdicts.verdict(rules, domains: settings.protectedDomains, group: pin.group, processes: processes,
@@ -187,11 +206,22 @@ final class Inspector {
                     record(.pinBinding, "listener:outdated-clash-script")
                 case .verified, .awaiting, .unavailable: break
                 }
-            } else {
+            } else if tableData != nil && connectionData != nil {
                 binding.forgetConfiguration()
             }
-        } else {
-            record(.pinUnverified, ruleIssue ?? "/rules:invalid-response")
+        }
+        // An explicit unsafe selector, flow or route wins over a pending read.
+        if issue == nil && (connections == nil || rules == nil) {
+            let completedError: String?
+            if connections == nil, let connectionData {
+                completedError = connectionData.issue ?? "/connections:invalid-response"
+            } else if rules == nil, let ruleData {
+                completedError = ruleData.issue ?? "/rules:invalid-response"
+            } else { completedError = nil }
+            sample.readingTables = tables?.pending == true
+            sample.onlyTableDelay = completedError.map { $0.contains(":timeout:") } ?? true
+            let waiting = connections == nil ? "/connections:pending" : "/rules:pending"
+            record(.pinUnverified, completedError ?? waiting)
         }
         sample.directHazard = immediate
         sample.verificationDetail = reason
@@ -228,6 +258,7 @@ final class Inspector {
                         directMode: mode.lowercased() == "direct",
                         systemProxy: clashSystemProxy(config), tun: interfaceUp == true, proxy: proxyEndpoint(config),
                         proxyMode: mode.lowercased(), tunDevice: device, coreIdentity: coreIdentity)
+        sample.strictRoute = (config["tun"] as? [String: Any])?["strict-route"] as? Bool == true
         if sample.directMode { binding.forgetConfiguration() }
         if checkPin, let pin = settings.pinnedProxy, !sample.directMode, settings.policy != .tun || sample.tun {
             let issue = inspectPin(pin, settings: settings, processes: processes, config: config, sample: &sample, retry: retry)
@@ -245,6 +276,7 @@ final class Inspector {
     func checkedSnapshot(settings: Settings, clashRunning: Bool, processes: ClaudeProcessProfile, checkPin: Bool,
                          coreExited: Bool = false) -> Snapshot {
         let first = snapshot(settings: settings, clashRunning: clashRunning, processes: processes, checkPin: checkPin)
+        if first.readingTables || first.onlyTableDelay { return first }
         guard first.clashRunning, !first.directMode, !first.directHazard, !first.coreAvailable || first.pinnedIssue != nil else {
             return first
         }

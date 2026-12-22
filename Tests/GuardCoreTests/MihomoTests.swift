@@ -57,7 +57,10 @@ struct MihomoTests {
             }
             let options = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: request)) as? [String: Bool])
             if options["stop"] == true { return }
-            if options["fresh"] == true { (inspector, state) = (Inspector(), LocalCoreCheck()) }
+            if options["fresh"] == true {
+                inspector = Inspector(reads: options["parallel"] == true ? ControlReads(wait: 1) : nil)
+                state = LocalCoreCheck()
+            }
             let processes = ClaudeProcessProfile.make(targets: settings.targets, includeBrowsers: options["daemon"] != true)
             var sample = inspector.checkedSnapshot(settings: settings, clashRunning: true, processes: processes, checkPin: true)
             // Exercise the TUN policy in the decision layer without changing system networking.

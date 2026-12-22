@@ -19,13 +19,13 @@ private let baseline = VerifiedTUN(device: tunnel, core: nil, routes: ["1.1.1.1"
     }
 
     @Test func pinProblemsTerminate() {
-        for issue in [Decision.pinRules, .pinGroup, .pinPort, .pinBinding] {
+        for issue in [Decision.pinRules, .pinGroup, .pinBinding] {
             var sample = healthy
             sample.pinnedIssue = issue
             #expect(decide(sample, policy: .tun) == issue && issue.shouldTerminate && !issue.isImmediate)
         }
         // The recheck window was already the grace period for an unknown state.
-        for hazard in [Decision.clashClosed, .direct, .tunOff, .coreStopped, .pinUnverified] {
+        for hazard in [Decision.clashClosed, .direct, .tunOff, .coreStopped, .pinUnverified, .pinPort] {
             #expect(hazard.shouldTerminate && hazard.isImmediate)
         }
     }
@@ -168,7 +168,7 @@ private let baseline = VerifiedTUN(device: tunnel, core: nil, routes: ["1.1.1.1"
     @Test mutating func countdownThenTerminate() {
         #expect(next(.pinRules, 0) == .warn(seconds: 10))
         #expect(next(.pinRules, 1) == .waiting)
-        #expect(next(.pinPort, 9.9) == .waiting, "A different failure continues the same countdown")
+        #expect(next(.pinGroup, 9.9) == .waiting, "A different failure continues the same countdown")
         #expect(next(.pinRules, 10) == .terminate)
         #expect(next(.pinRules, 11) == .terminate)
     }
@@ -188,6 +188,8 @@ private let baseline = VerifiedTUN(device: tunnel, core: nil, routes: ["1.1.1.1"
     }
 
     @Test mutating func immediateHazardsSkipTheCountdown() {
+        #expect(next(.pinPort, -2) == .terminate)
+        #expect(next(.healthy, -1) == .none)
         #expect(next(.tunOff, 0) == .terminate)
         #expect(next(.healthy, 1) == .none)
         #expect(next(.pinRules, 2) == .warn(seconds: 10))

@@ -1,6 +1,21 @@
 import AppKit
 import Foundation
 
+/// A live Desktop connection can reveal a direct path even on the ordinary
+/// proxy port. Do not attribute browser, shell or unidentified traffic to it.
+func directDesktopFlow(_ rows: [[String: Any]], domains: [String]) -> Bool {
+    let embedded = expandHome("~/Library/Application Support/Claude/claude-code-fixed/*/claude.app/Contents/MacOS/claude")
+    return rows.contains { row in
+        guard let chain = row["chains"] as? [String],
+              chain.contains("DIRECT") || chain.contains("COMPATIBLE"),
+              let meta = row["metadata"] as? [String: Any],
+              let path = meta["processPath"] as? String,
+              path.hasPrefix("/Applications/Claude.app/Contents/") || globMatches(embedded, path) else { return false }
+        return [meta["host"], meta["sniffHost"]].compactMap { $0 as? String }
+            .contains { isProtectedHost($0, domains: domains) }
+    }
+}
+
 struct ClaudeConnection {
     var id: String
     var download: Int64

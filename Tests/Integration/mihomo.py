@@ -368,6 +368,13 @@ def run(work, primary, backup, direct_sink):
         passed("REJECT reached no receiver")
         reload(empty)
         check("all nodes removed", "configured-awaiting-connection", "awaiting-connection", fresh=True)
+        check("concurrent controller reads", "configured-awaiting-connection", "awaiting-connection",
+              fresh=True, parallel=True, daemon=True)
+        no_port = deepcopy(empty)
+        no_port["listeners"] = []
+        reload(no_port)
+        check("confirmed missing listener", "pinned-port-unavailable-or-wrong-owner", "unavailable", True,
+              fresh=True, parallel=True, daemon=True)
         missing = deepcopy(empty)
         missing.update({"listeners": [], "proxy-groups": [], "rules": ["MATCH,DIRECT"]})
         reload(missing)

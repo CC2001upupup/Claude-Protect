@@ -30,6 +30,12 @@ struct Snapshot {
     var bindingEvidence: BindingTracker.Evidence? = nil
     var pinnedSelection: String? = nil
     var verificationDetail: String? = nil
+    var readingTables = false
+    var onlyTableDelay = false
+    var listenerOwned = false
+    var strictRoute = false
+    var nodeAlive = false
+    var uplink: Uplink = .unknown
     /// The controller socket is missing or refuses connections, as opposed to being slow.
     var controllerRefused = false
     var usedIndividualLookups = false
@@ -82,7 +88,7 @@ enum Decision: String {
     /// stayed unknown for the whole recheck window, which was the grace period.
     var isImmediate: Bool {
         switch self {
-        case .clashClosed, .direct, .tunOff, .allOff, .coreStopped, .pinUnverified: return true
+        case .clashClosed, .direct, .tunOff, .allOff, .coreStopped, .pinUnverified, .pinPort: return true
         default: return false
         }
     }
@@ -93,7 +99,7 @@ enum Decision: String {
     var explanation: String {
         switch self {
         case .healthy: return "Checks passed and the last connection through the dedicated listener was verified"
-        case .offline: return "The selected node is offline or REJECT is selected. Apps will keep running while Guard waits for recovery. Binding was last verified on a previous connection"
+        case .offline: return "The node is offline, REJECT is selected, or the host has no external interface. Waiting while local checks continue."
         case .awaiting: return "Configuration checks passed. Waiting for the first connection to verify the dedicated listener"
         case .clashClosed: return "Clash Verge has quit"
         case .coreStopped: return "The Mihomo core is unavailable or its controller remains unresponsive"
@@ -143,8 +149,9 @@ struct PinRecheck {
         self.minimumPolls = minimumPolls
     }
 
-    mutating func next(now: Double) -> Decision {
+    mutating func next(now: Double, reading: Bool = false) -> Decision {
         if since == nil { since = now }
+        if reading { return .pinChecking }
         polls += 1
         let elapsed = now - (since ?? now)
         return polls >= minimumPolls && elapsed >= minimumSeconds ? .pinUnverified : .pinChecking
@@ -157,6 +164,7 @@ struct LocalCoreCheck {
     private var inconclusiveSince: Double?
     private(set) var recheck: PinRecheck
     private var thresholds: Thresholds
+    private var validatedPeer: CoreIdentity?
 
     init(thresholds: Thresholds = Thresholds()) {
         self.thresholds = thresholds
@@ -176,6 +184,11 @@ struct LocalCoreCheck {
     mutating func decision(for sample: Snapshot, policy: Policy, now: Double,
                            verified: VerifiedTUN?, evidence: TUNEvidence) -> Decision {
         let raw = decide(sample, policy: policy)
+        if raw == .healthy || raw == .awaiting {
+            validatedPeer = sample.pinnedSelection == nil ? nil : sample.coreIdentity
+        } else if raw != .pinUnverified && raw != .coreStopped {
+            validatedPeer = nil
+        }
         if policy == .tun, !sample.coreAvailable, raw == .pinPort, evidence == .tunnelDown || evidence == .coreDown {
             self = LocalCoreCheck(thresholds: thresholds)
             return evidence == .tunnelDown ? .tunOff : .coreStopped
@@ -187,8 +200,18 @@ struct LocalCoreCheck {
                 self = LocalCoreCheck(thresholds: thresholds)
                 return evidence == .tunnelDown ? .tunOff : .coreStopped
             }
+            // A genuinely disconnected host can wait. Node telemetry or an old
+            // route alone must never grant the exception.
+            if policy == .tun, raw == .pinUnverified, sample.uplink == .absent,
+               sample.tun, sample.strictRoute, sample.proxyMode == "rule",
+               sample.listenerOwned, sample.pinnedSelection != nil,
+               !sample.directHazard, sample.warning == nil,
+               let peer = sample.coreIdentity, peer == validatedPeer, peer == baseline?.core,
+               sample.tunDevice == baseline?.device, sample.onlyTableDelay {
+                return .offline
+            }
             if baseline == nil { baseline = verified }
-            return recheck.next(now: now)
+            return recheck.next(now: now, reading: sample.readingTables)
         }
         recheck = LocalCoreCheck(thresholds: thresholds).recheck
         guard raw == .coreStopped && policy == .tun else {

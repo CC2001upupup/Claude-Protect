@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-let guardVersion = "2.0.0"
+let guardVersion = "2.1.0-rc.1"
 
 public enum GuardCLI {
     static let usage = """
@@ -158,6 +158,8 @@ func statusReport(settings: Settings, configPath: String?) -> String {
         "version": guardVersion, "policy": settings.policy.rawValue,
         "decision": decision.rawValue, "localDecision": base.rawValue, "explanation": decision.explanation,
         "actionMode": settings.action.mode.rawValue, "countdownSeconds": settings.action.countdownSeconds,
+        "reopenAfterProtection": settings.reopenAfterProtection,
+        "strictRoute": s.strictRoute, "nodeReportedAlive": s.nodeAlive,
         "immediateHazard": decision.shouldTerminate && (decision.isImmediate || s.directHazard),
         "clashRunning": s.clashRunning, "clashPID": monitor.processIdentifier ?? 0, "clashDetection": "kernel-executable-path",
         "coreAvailable": s.coreAvailable, "corePeerPID": s.coreIdentity?.pid ?? 0,

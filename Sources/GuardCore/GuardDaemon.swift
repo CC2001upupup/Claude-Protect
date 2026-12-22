@@ -8,9 +8,11 @@ final class GuardDaemon {
     let dryRun: Bool
     let logger: GuardLogger
     let notifier: Notifier
-    let inspector = Inspector()
+    let inspector = Inspector(reads: ControlReads())
+    private let recovery = DesktopRecovery()
+    private var inspectionGeneration = -1  // serial status worker only
     let clashMonitor = ApplicationProcessMonitor(expectedPaths: applicationExecutablePaths(bundleID: clashID))
-    let worker = DispatchQueue(label: "local.claude-proxy-guard.status", qos: .utility)
+    let worker = DispatchQueue(label: "local.claude-proxy-guard.status", qos: .userInitiated)
     let probeWorker = DispatchQueue(label: "local.claude-proxy-guard.connectivity", qos: .utility)
     let trafficWorker = DispatchQueue(label: "local.claude-proxy-guard.claude-traffic", qos: .utility)
     var claudePatterns: [String]
@@ -143,7 +145,14 @@ final class GuardDaemon {
             // An app that has just quit reports pid -1.
             if pid <= 0 || app.isTerminated { continue }
             log("Force quitting target pid=\(pid) reason=\(reason)")
-            if !app.forceTerminate() && !app.isTerminated {
+            let ticket = settings.canReopenDesktop && targets.desktop.count == 1 && !recovery.waiting
+                ? DesktopExit(app) : nil
+            if app.forceTerminate() {
+                if let ticket {
+                    recovery.arm(ticket)
+                    log("Reopen pending for Guard exit pid=\(pid)")
+                }
+            } else if !app.isTerminated {
                 log("Force quit request failed pid=\(pid); will retry on next check")
             }
         }
@@ -203,7 +212,10 @@ final class GuardDaemon {
             notify("Invalid settings.json. Keeping the previous settings. \(error)")
             return false
         }
-        let sourceChanged = updated.policy != settings.policy || updated.socketPath != settings.socketPath
+        let sourceChanged = updated.policy != settings.policy || updated.socketPath != settings.socketPath ||
+            updated.pinnedProxy != settings.pinnedProxy || updated.protectedDomains != settings.protectedDomains
+        if !updated.canReopenDesktop || sourceChanged { recovery.cancel() }
+        else { recovery.resetWindow() }
         if settings.action.mode != updated.action.mode {
             planner = ActionPlanner()
             lastTerminationNotice = nil
@@ -295,7 +307,7 @@ final class GuardDaemon {
         let base = localCore.decision(for: sample, policy: settings.policy, now: now,
                                       verified: verified, evidence: evidence)
         let safe = base == .healthy || base == .offline || base == .awaiting
-        currentPinVerified = base == .healthy && settings.policy == .tun && sample.pinnedSelection != nil
+        currentPinVerified = base == .healthy && settings.policy == .tun && sample.pinVerified
         protectionVerified = safe && pinChecked && sample.pinVerified
         directHazard = sample.directHazard
         let listener = pinChecked ? sample.listenerCheck.statusName : "not-checked"
@@ -317,7 +329,7 @@ final class GuardDaemon {
         if base == .offline && localDecision != .offline {
             // The controller cannot show a reload that only changed the listener.
             let seen = sample.bindingEvidence.map { timestamp($0.observedAt) } ?? "none"
-            log("Offline wait reason=\(sample.offlineReason ?? "network") continuing-local-checks=true lastBindingEvidence=\(seen)")
+            log("Offline wait reason=\(sample.offlineReason ?? "no-external-interface") continuing-local-checks=true lastBindingEvidence=\(seen)")
         }
         if let detail = sample.verificationDetail {
             let window = localCore.recheck
@@ -336,6 +348,10 @@ final class GuardDaemon {
         localDecision = base
         currentProxy = sample.proxy
         currentMode = sample.proxyMode
+        if recovery.waiting {
+            recovery.observe(sample, decision: base, evidence: evidence, bindingIncident: bindingIncident,
+                             settings: settings, dryRun: dryRun, log: { [weak self] in self?.log($0) })
+        }
         guard base == .healthy && protectionVerified && settings.connectivity.enabled else {
             applyDecision(base)
             return
@@ -396,7 +412,9 @@ final class GuardDaemon {
         let targets = RunningTargets.scan(settings.targets)
         lastScan = (targets, uptimeSeconds())
         // No polling of the pinned path while nothing needs it.
-        let checkPin = !targets.isEmpty || (!latestBrowsers.isEmpty && uptimeSeconds() - browsersSeenAt <= 60)
+        let recovering = recovery.waiting
+        let checkPin = recovering || localCore.recheck.since != nil || !knownTargetPIDs.isEmpty ||
+            !targets.isEmpty || (!latestBrowsers.isEmpty && uptimeSeconds() - browsersSeenAt <= 60)
         // Browser-only conflicts must never terminate unrelated Desktop/CLI work.
         let processes = ClaudeProcessProfile.make(targets: settings.targets, running: targets.executablePaths, includeBrowsers: false)
         let generation = applicationGeneration
@@ -406,7 +424,11 @@ final class GuardDaemon {
         let exited = coreExited
         coreExited = false
         worker.async { [self] in
-            if force { inspector.listeners.invalidate() }
+            if inspectionGeneration != generation {
+                inspector.invalidate()
+                inspectionGeneration = generation
+            }
+            if force || recovering { inspector.listeners.invalidate() }
             var s = inspector.checkedSnapshot(settings: settings, clashRunning: running, processes: processes, checkPin: checkPin,
                                               coreExited: exited)
             // A stalled controller must not mask a missing dedicated listener.
@@ -421,9 +443,11 @@ final class GuardDaemon {
                     s.pinnedIssue = .pinUnverified
                 }
             }
+            if (s.onlyTableDelay || recovering), let device = s.tunDevice { s.uplink = uplinkState(excluding: device) }
             let sample = s
-            let verified = settings.policy == .tun ? captureTUN(for: sample, reusing: baseline) : nil
-            let needsEvidence = !sample.coreAvailable || sample.pinnedIssue == .pinUnverified
+            let reuse = recovering && (baseline?.routes.count ?? 0) < 2 ? nil : baseline
+            let verified = settings.policy == .tun ? captureTUN(for: sample, reusing: reuse) : nil
+            let needsEvidence = !sample.coreAvailable || (!sample.readingTables && (recovering || sample.pinnedIssue == .pinUnverified))
             let evidence = settings.policy == .tun && sample.clashRunning && needsEvidence
                 ? inspectTUN(verified ?? baseline) : TUNEvidence.inconclusive
             DispatchQueue.main.async { [self] in
@@ -452,6 +476,7 @@ final class GuardDaemon {
         source.setEventHandler { [weak self] in
             guard let self, self.watchedCore == peer, peer.isSameProcess() == false else { return }
             self.watchCore(nil)
+            self.recovery.resetWindow()
             self.applicationGeneration += 1
             self.invalidateConnectivity()
             self.protectionVerified = false
@@ -472,6 +497,7 @@ final class GuardDaemon {
                 guard let self else { return }
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 if app?.bundleIdentifier == clashID {
+                    self.recovery.resetWindow()
                     self.applicationGeneration += 1
                     self.invalidateConnectivity()
                     if event == NSWorkspace.didTerminateApplicationNotification, !self.clashMonitor.isRunning() {
@@ -482,6 +508,7 @@ final class GuardDaemon {
                     }
                 }
                 if app?.bundleIdentifier == claudeID {
+                    if event == NSWorkspace.didLaunchApplicationNotification { self.recovery.cancel() }
                     // A reopened app must not be killed using a cached outage.
                     self.refreshListener = true
                     self.applicationGeneration += 1
@@ -493,6 +520,8 @@ final class GuardDaemon {
             })
         }
         observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.applicationGeneration += 1
+            self?.recovery.resetWindow()
             self?.refreshListener = true
             self?.invalidateConnectivity()
             self?.check()
