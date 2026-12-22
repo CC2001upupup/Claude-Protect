@@ -2,7 +2,7 @@
 
 [Claude-Protect](README.md) · [Clash routing guide](Claude-Clash/README.md) · [Full setup prompt](Claude-Clash/prompts/full.md)
 
-Claude-Guard **2.0.0** monitors Claude connections on macOS with Clash Verge Rev and Mihomo.
+Claude-Guard **2.1.0-rc.1** monitors Claude connections on macOS with Clash Verge Rev and Mihomo.
 
 1. In Rule mode, the **Clash template** directs public Claude traffic to a dedicated group. The selector starts with `REJECT`. If a selection disappears, choose a node manually.
 2. **Guard** keeps checking the listener, nodes and rules. The default `enforce` mode requests an immediate quit for direct traffic risks or persistent verification failures. Other problems start a countdown. For notifications only, choose `alert-only`.
@@ -16,8 +16,8 @@ Claude-Guard **2.0.0** monitors Claude connections on macOS with Clash Verge Rev
 
 | Target | Action in enforce mode |
 | --- | --- |
-| Claude Desktop | Force quit |
-| Claude Code, both standalone and bundled with Desktop | Send `SIGTERM`, then `SIGKILL` if still running after the default three seconds |
+| Claude Desktop | Force quit, then optionally reopen once after recovery |
+| Claude Code processes | Independent termination is off in the supplied template. With CLI targeting enabled, send `SIGTERM`, then `SIGKILL` if still running after the default three seconds. Desktop termination can interrupt embedded Code. |
 | Claude sites in browsers | **Notify only.** Leave browsers open. |
 
 ### Limits
@@ -71,7 +71,7 @@ Guard installs in `~/Library/Application Support/ClaudeProxyGuard/`. The login i
 
 Save your work and close Claude Desktop, Claude Code and Claude tabs. Extract the new package, double-click `Install.command`, choose trusted nodes and confirm. Before reloading, the installer backs up the extension, runtime configuration, Guard settings, executable and legacy source file where present. If the upgrade fails, it tries to restore the previous files and selection. A reload may briefly interrupt connectivity.
 
-Automatic setup recognizes the original v1.2.0 and earlier Chinese preview templates with local node names and port changes. It can preserve a custom `main` that follows the standard protection functions and returns `applyClaudeProtection(config)`. If the protection functions were edited, a port conflicts or script ownership is unclear, setup stops and preserves the original file.
+Automatic setup recognizes the original v1.2.0 and earlier Chinese and English preview templates with local node names and port changes. It can preserve a custom `main` that follows the standard protection functions and returns `applyClaudeProtection(config)`. If the protection functions were edited, a port conflicts or script ownership is unclear, setup stops and preserves the original file.
 
 ### Manual Guard upgrade
 
@@ -94,13 +94,24 @@ By default, upgrades read `~/Library/Application Support/ClaudeProxyGuard/settin
 | Condition | Default enforce behavior |
 | --- | --- |
 | Clash exits, the core stops, Direct or Global mode is active, TUN is off, the listener or rules lead to `DIRECT`, or UDP skips a disabled group and falls back to a direct route | Notify and request an immediate quit. |
-| The port is missing, the listener uses another proxy, group membership differs or rules route to another proxy | Notify and start a ten-second countdown. Keep checking and cancel on recovery. |
+| A readable listener table confirms a missing port or wrong owner | Request an immediate quit after confirmation. Unreadable tables enter verification retries. |
+| The listener uses another proxy, group membership differs or rules route to another proxy | Notify and start a ten-second countdown. Keep checking and cancel on recovery. |
 | Verification cannot finish, or a rule cannot be evaluated | Recheck for at least 30 seconds and three polls. Quit immediately if the result is still unknown. |
 | The controller remains unresponsive | Wait up to 45 seconds, then quit immediately. |
 | No connection has used the listener | Wait for a connection. Keep processes running and leave the binding unverified. |
 | The selected node is offline or the group selects `REJECT` | Keep processes running. Report `protected-offline` if binding was verified previously. Otherwise wait for a connection. |
 
 After a countdown expires, reopening Claude before checks recover triggers an immediate quit without another countdown.
+
+### Long sessions and recovery
+
+The daemon reads `/rules` and `/connections` concurrently. Each batch belongs to a specific core and control socket. A pending request never counts as a completed failure. The daemon checks the mode, listener owner and selected node while waiting. An unreadable controller or a persistent unknown result can still trigger a quit. The one-shot status command uses shorter synchronous reads.
+
+During a table delay, offline waiting requires previous validation on the same core and tunnel, strict routing, Rule mode, the expected listener owner and selection, and no other addressed uplink. An unknown uplink cannot authorize an indefinite wait. Guard does not install a packet filter or force an application into offline mode.
+
+With `reopenAfterProtection` enabled, an accepted termination request for a single Desktop instance creates one in-memory ticket. The app must exit. Reopening requires at least three completed checks over five seconds, an active uplink, verified TUN routes, strict routing, a matching system proxy, a live approved selection and a matching app executable. A manual launch cancels the ticket. Restarts discard tickets and the minimum interval between launch attempts is 60 seconds.
+
+The app can reopen while the dedicated listener is awaiting a connection if no binding incident is outstanding. After a binding failure Guard requires fresh evidence of the correct binding. Reopening never verifies a public exit IP, replays a prompt or guarantees task resumption.
 
 ### Alert-only mode
 
@@ -127,6 +138,7 @@ Guard reloads the installed `settings.json` within about one second of an edit. 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `policy` | `tun` | Require TUN. Other choices are `system` and `either`. |
+| `reopenAfterProtection` | Template `true`, omitted `false` | Reopen Desktop only in enforce mode with TUN policy and a pinned proxy. |
 | `socketPath` | `auto` | Discover the Mihomo control socket or supply its absolute path. |
 | `protectedDomains` | See below | Each domain includes all its subdomains. A custom list replaces all defaults. |
 | `pinnedProxy.port` | Required | The dedicated port must listen only on `127.0.0.1`. |
@@ -141,7 +153,7 @@ Guard reloads the installed `settings.json` within about one second of an edit. 
 | `action.reminderSeconds` | `60` | Repeat interval for alert-only and browser notifications. |
 | `action.cliKillGraceSeconds` | `3` | Delay between `SIGTERM` and `SIGKILL` for Claude Code. |
 | `targets.desktop.enabled` | `true` | Monitor Claude Desktop. |
-| `targets.cli.enabled` | `true` | Monitor Claude Code. |
+| `targets.cli.enabled` | Template `false` | Target Code processes independently. Legacy settings without targets retain CLI monitoring unless Desktop recovery was enabled. |
 | `targets.cli.pathPatterns` | Built in | Executable paths. Each must contain `claude`. A wildcard `*` can span directories. |
 | `targets.cli.nodeScriptMarkers` | Built in | Match Node or Bun entry script suffixes and ignore preloads and inline code. |
 | `targets.browsers.enabled` | `true` | Enable browser alerts. |

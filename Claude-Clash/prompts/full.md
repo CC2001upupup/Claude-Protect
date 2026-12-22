@@ -5,10 +5,10 @@ For a new Mac or a complete migration, copy the entire block to Codex on the tar
 ```text
 Clean up obsolete local Claude data, migrate old proxy settings and configure dedicated Clash routing with Claude-Guard on the target Mac. Preserve long-running tasks and prevent Claude from connecting directly. Apply and verify the approved changes.
 
-Use the bundled files for Claude-Protect with Claude-Guard 2.0.0 first.
-https://github.com/CC2001upupup/Claude-Protect/tree/preview
-If you need a local copy, retrieve the source from the project's preview branch and review it first.
-Confirm that VERSION reads "Claude-Guard 2.0.0". The older v1.2.0 release package cannot be used to run this procedure.
+Use the bundled files for Claude-Protect with Claude-Guard 2.1.0-rc.1 first.
+https://github.com/CC2001upupup/Claude-Protect/tree/feature/guard-2.1
+If you need a local copy, retrieve the source from the project's feature/guard-2.1 branch and review it first.
+Confirm that VERSION reads "Claude-Guard 2.1.0-rc.1". The older v1.2.0 release package cannot be used to run this procedure.
 Never commit user data.
 
 Start with Part 1. On a working machine, identify the cleanup steps you can skip and wait for me to confirm the scope. On a new computer without old data, go straight to Part 2.
@@ -16,7 +16,7 @@ While waiting for confirmation to remove data or switch networks, prepare rules 
 
 Part 1. Clean up the old environment
 
-Review and clean up old Claude data and obsolete proxy settings on this computer before configuring Clash Verge Rev and Claude-Guard 2.0.0.
+Review and clean up old Claude data and obsolete proxy settings on this computer before configuring Clash Verge Rev and Claude-Guard 2.1.0-rc.1.
 Only handle items the current user has authorized and whose ownership you can verify. Make no assumptions about previous clients, their number, ports, paths or subscription names. Continue with applicable steps even if no VPN has ever been installed.
 
 Keep steps 1–11 read-only. Prepare an inventory and plan. Begin cleanup only after the backups and confirmations in step 12.
@@ -61,14 +61,14 @@ D. Back up, execute and verify
 
 Part 2. Configure Clash and Claude-Guard
 
-Configure and verify dedicated Claude routing on this computer using the installed versions of Clash Verge Rev, Mihomo, Claude Desktop and local Claude Code. Integrate the result with Claude-Guard 2.0.0.
+Configure and verify dedicated Claude routing on this computer using the installed versions of Clash Verge Rev, Mihomo, Claude Desktop and local Claude Code. Integrate the result with Claude-Guard 2.1.0-rc.1.
 Send public Claude requests through the designated local proxy node. If it is unavailable, requests must fail without falling back to a direct route.
 During a campus outage or Wi-Fi change, keep processes running while local safety conditions remain verifiable. Preserve other applications' normal workflows.
 
 Project files and supported systems
 
 - Locate Claude-Clash/clash-verge.js, Claude-Clash/claude-code.settings.example.json and the root settings.example.json. The template entry point is applyClaudeProtection(config). Use the requirements below for offline setup as well.
-- Guard 2.0.0 uses macOS AppKit, TUN and a LaunchAgent. Confirm the OS and actual core version. On other platforms, apply only the parts you can verify and identify missing Guard capabilities. Do not reuse macOS paths, process names or login items on Windows.
+- Guard 2.1.0-rc.1 uses macOS AppKit, TUN and a LaunchAgent. Confirm the OS and actual core version. On other platforms, apply only the parts you can verify and identify missing Guard capabilities. Do not reuse macOS paths, process names or login items on Windows.
 
 A. Prepare
 
@@ -131,9 +131,10 @@ Guard only alerts for browsers. Avoid blanket routing of all AdsPower processes.
 
 E. Integrate Guard
 
-16. Use the bundled Guard 2.0.0. It monitors Desktop and Claude Code and only warns for browsers. Run preflight and installation from the project root.
+16. Use the bundled Guard 2.1.0-rc.1. The included template monitors Desktop, including its embedded Code routing, without independently killing CLI processes. It only warns for browsers. Preserve existing explicit target choices. Run preflight and installation from the project root.
 For a first manual installation, copy settings.example.json to the local settings.json. For an existing configuration, merge individual fields. Use policy=tun, socketPath=auto and connectivity.enabled=false. Set the pinnedProxy fields port, group, allowedNodes and allowedNodeTypes to match the actual configuration. Use ["Vless"] for VLESS nodes.
 The default action.mode is enforce. Guard can quit Claude when protection fails or verification remains unavailable. Remind me to save work before installation. Change to alert-only only if I explicitly ask. Check the installed version and directory first.
+For an installed Desktop-only 1.2.2 with a matching global extension, follow the legacy migration instructions in README.md. Preview with ./Install.command --plan --adopt-legacy --skip-code and stop if validation fails. Keep custom SSH, Git and sandbox permissions private. Confirm that the dedicated port is unchanged. Never assume that reopening Desktop resumes a task.
 For a standard v1.2.0 extension or an earlier preview, double-click the new Install.command to upgrade directly. Skip the manual upgrade steps if the automatic upgrade succeeds.
 For a manual upgrade, update the Clash extension first. Guard reads ~/Library/Application Support/ClaudeProxyGuard/settings.json by default. A missing action.mode defaults to enforce and an existing explicit mode is preserved. Compare the installed settings with the mode and CLI monitoring flag shown by preflight. Run ./Install.command --upgrade --check and, if it passes, ./Install.command --upgrade to keep settings and logs. Never remove or overwrite an unverified installation or start two production services.
 

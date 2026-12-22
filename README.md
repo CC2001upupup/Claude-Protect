@@ -1,6 +1,33 @@
 # Claude-Protect
 
-Set up Clash Verge Rev routing and Claude-Guard 2.0.0 for Claude Desktop and local Claude Code on macOS. Download and extract the whole project, then **double-click [Install.command](Install.command)**. The installer runs in Terminal and needs no Codex session or GUI automation.
+## 2.1.0-rc.1 · macOS 长任务版
+
+这个候选版面向在 Claude Desktop 内使用 Code 的用户。Clash 负责分流和拒绝连接，Guard 负责检查和响应。系统代理和 TUN 路径有检测时间差，无法承诺零直连。外部浏览器、独立程序和远端服务器有各自的网络路径。
+
+- 网络波动时，Guard 并行读取规则和连接表，等待中的请求不计作失败。只有确认没有其他可用网络接口、之前的配置检查通过且同一内核和专用端口等条件仍成立时，才允许在读表超时期间持续离线等待。明确的直连风险优先处理。
+- 只有 Guard 触发的 Desktop 退出才会安排重开。恢复检查要求系统代理、严格路由、TUN 路由、端口归属、规则和指定节点等连续通过至少 3 次，跨度至少 5 秒。手动关闭不会触发重开。**重开只恢复应用，不发送指令，也无法保证中断的任务续跑。**
+- 新装模板开启 `reopenAfterProtection`，关闭单独终止 CLI 进程的选项。升级保留已有的显式设置。浏览器只提醒。独立 CLI 用户请核对 `targets.cli.enabled`。
+
+### 从自定义 1.2.2 迁移
+
+适用于使用全局保护脚本和独立订阅脚本的 Claude TUN Guard 1.2.2。先解压完整项目，在项目根目录执行预检。
+
+```sh
+./Install.command --plan --adopt-legacy --skip-code
+```
+
+预检不改配置。核对专用端口、原有节点和严格路由。若识别失败，保留原配置并人工核查。等长任务结束、保存工作并关闭 Claude 和相关标签页后，再执行升级并确认节点。升级会备份原文件，可能短暂中断网络。
+
+```sh
+./Install.command --auto --adopt-legacy --skip-code
+./Status.command
+```
+
+这条迁移路径只接受原白名单中的节点，保留全局脚本，更新当前订阅的扩展。`--skip-code` 保留本机已有的 Code 代理、Git 和 SSH 设置，要求原端口与当前配置一致。更新订阅后再核对一次规则和节点。若状态为 `configured-awaiting-connection`，说明尚未观察到可验证端口绑定的连接。备份恢复见 [Backups and recovery](#backups-and-recovery)。
+
+## New installations
+
+Set up Clash Verge Rev routing and Claude-Guard 2.1.0-rc.1 for Claude Desktop and local Claude Code on macOS. Download and extract the whole project, then **double-click [Install.command](Install.command)**. The installer runs in Terminal and needs no Codex session or GUI automation.
 
 > **Using AdsPower?** Complete [both profile checks](#adspower) for every profile you use with Claude. Installing Guard alone leaves browser setup unfinished.
 
@@ -13,7 +40,7 @@ Set up Clash Verge Rev routing and Claude-Guard 2.0.0 for Claude Desktop and loc
 3. If you use AdsPower, enter the **profile ID** when prompted. Press Return to skip the automatic change and [configure it manually](#adspower) later. Review the plan and enter `y` to continue. Reloading Clash may briefly interrupt your connection.
 4. The installer builds Guard locally, backs up your settings and integrates the rules into the active profile extension. It reloads Clash if needed, selects the preferred node, runs preflight checks and installs or upgrades the login service. If Claude Code is present, setup merges its proxy and sandbox settings. Double-click [Status.command](Status.command) to check the result.
 
-**Waiting for a connection** means the static checks and port ownership passed. Guard still needs to observe a connection on the dedicated listener to verify its binding. The public exit IP remains unverified. The default `enforce` mode can quit Claude Desktop and Code after a failure. Browsers only receive warnings. Setup leaves the experimental firewall and system-wide IPv6 settings alone.
+**Waiting for a connection** means the static checks and port ownership passed. Guard still needs to observe a connection on the dedicated listener to verify its binding. The public exit IP remains unverified. The default `enforce` mode can quit Desktop. Independent Code process termination requires `targets.cli.enabled`. Browsers only receive warnings. Setup leaves the experimental firewall and system-wide IPv6 settings alone.
 
 ## AdsPower
 
@@ -75,7 +102,7 @@ AdsPower setup runs separately after Guard installation. An AdsPower failure lea
 
 ## Coverage
 
-Clash routes or rejects connections. The Claude Code sandbox constrains the local commands it covers. When Guard detects a failure or cannot verify protection for a sustained period, the default policy quits Claude Desktop and Claude Code. You can choose alert-only mode. For browsers, Guard always warns and leaves the browser open.
+Clash routes or rejects connections. The Claude Code sandbox constrains the local commands it covers. When Guard detects a failure or cannot verify protection for a sustained period, the default template quits Claude Desktop. The template leaves independent CLI termination off. You can choose alert-only mode. For browsers, Guard always warns and leaves the browser open.
 
 The dedicated listener binds directly to the dedicated group, including in Direct or Global mode. This applies to connections Claude Code or AdsPower sends to that listener. Desktop and browser connections using the system proxy or TUN rely on Rule mode and may connect directly before Guard reacts. Other apps, remote SSH hosts and some MCP tools use their own network paths.
 

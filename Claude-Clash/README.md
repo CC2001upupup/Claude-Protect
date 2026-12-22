@@ -1,6 +1,6 @@
 # Claude-Clash
 
-Configure Clash Verge Rev for [Claude-Guard 2.0.0](../Claude-Guard.md). Each prompt works on its own. Use the node names and ports from the target Mac.
+Configure Clash Verge Rev for [Claude-Guard 2.1.0-rc.1](../Claude-Guard.md). Each prompt works on its own. Use the node names and ports from the target Mac.
 
 **[Full migration](prompts/full.md)** · **[Cleanup only](prompts/cleanup.md)** · **[Clash and Guard only](prompts/clash.md)**
 

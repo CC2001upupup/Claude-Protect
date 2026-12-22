@@ -3,7 +3,7 @@
 Review old Claude data and proxy settings before migration. You can use this prompt independently with any previous proxy client.
 
 ```text
-Review and clean up old Claude data and obsolete proxy settings on this computer before configuring Clash Verge Rev and Claude-Guard 2.0.0.
+Review and clean up old Claude data and obsolete proxy settings on this computer before configuring Clash Verge Rev and Claude-Guard 2.1.0-rc.1.
 Only handle items the current user has authorized and whose ownership you can verify. Make no assumptions about previous clients, their number, ports, paths or subscription names. Continue with applicable steps even if no VPN has ever been installed.
 
 Keep steps 1–11 read-only. Prepare an inventory and plan. Begin cleanup only after the backups and confirmations in step 12.
