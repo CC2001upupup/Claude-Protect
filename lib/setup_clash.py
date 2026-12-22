@@ -25,6 +25,7 @@ V120_RULES = "e14de783d61136985739fd5552967a6d74e31720f29db9ac900d352dde5f756e"
 # Before the translation, preview 5e63df2 shipped the same rules with Chinese
 # comments and errors. Accept that exact implementation during upgrades.
 PREVIEW_ZH_PREFIX = "caf7c94809bbed6d073eb29ca8a559d98243fcd418623ff82bd111d9de1d4217"
+PREVIEW_EN_PREFIX = "d1244e24cebf1ecd4fb358e2a2864bb9064b702f1f8ee582205cff7515b6eef3"
 
 # Accept literal names only. A greedy .* would also erase code between two arrays.
 JS_STRING = r"""(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\\\r\n]|\\[^\r\n])*')"""
@@ -152,7 +153,7 @@ def original_extension(source):
     else:
         # Match only known, unmodified implementations from previous packages.
         prefix, end, tail = neutral.partition("  config.dns = dns;\n  return config;\n}\n\n")
-        known = end and sha256((prefix + end).encode()).hexdigest() in (V120_PREFIX, PREVIEW_ZH_PREFIX)
+        known = end and sha256((prefix + end).encode()).hexdigest() in (V120_PREFIX, PREVIEW_ZH_PREFIX, PREVIEW_EN_PREFIX)
         old = tail if known else None
     if old is not None:
         if old == default[len(current):]:
@@ -178,12 +179,44 @@ def wrap_extension(original, template):
     return MARK + sha256(body.encode()).hexdigest() + "\n" + body
 
 
-def render(config, source, names, port):
-    original, known = original_extension(source)
+def check_legacy_overlay(config, source, old_pin, port):
+    """Adopt only a matching 1.2.2 global binding. Preserve the profile script."""
+    require(old_pin.get("group") == GROUP and old_pin.get("port") == port
+            and old_pin.get("allowedNodes") and old_pin.get("nodeType") == "Vless",
+            "Check the installed 1.2.2 pinned group, node type, allowlist and listener port.")
+    groups = [g for g in config.get("proxy-groups", []) if g.get("name") == GROUP]
+    listeners = [l for l in config.get("listeners", []) if l.get("name") == LISTENER]
+    require(len(groups) == len(listeners) == 1, "Expected a single legacy group and loopback listener.")
+    group, listener = groups[0], listeners[0]
+    members = group.get("proxies", [])
+    require(group.get("type") == "select" and "REJECT" in members and len(members) == len(set(members))
+            and set(members) <= set(old_pin["allowedNodes"]) | {"REJECT"}
+            and not any(k in group for k in ("use", "include-all", "include-all-proxies", "include-all-providers"))
+            and listener.get("type") == "mixed" and listener.get("listen") == "127.0.0.1"
+            and listener.get("port") == port and listener.get("proxy") == GROUP
+            and listener.get("udp") is False and not listener.get("rule"),
+            "The legacy listener or selector differs from the installed pin. Review manually.")
+    domains = ("claude.ai", "claude.com", "anthropic.com", "anthropic.ai",
+               "claudeusercontent.com", "claudemcpcontent.com", "claudemcpclient.com")
+    require(set(config.get("rules", [])[:7]) == {f"DOMAIN-SUFFIX,{d},{GROUP}" for d in domains},
+            "The seven legacy domain rules do not match the installed Guard.")
+    # A profile may look up the insertion point after the global Guard block.
+    # Only tolerate that read-only reference. Never replace an unknown implementation.
+    neutral = re.sub(r"""\.indexOf\(\s*(['"])CLAUDE_PROXY_OR_BLOCK\1\s*\)""", "", source)
+    require(not any(tag in neutral for tag in (MARK, BEGIN, END, GROUP, LISTENER, "applyClaudeProtection")),
+            "The profile contains separate protection logic. Review the script before merging.")
+
+
+def render(config, source, names, port, legacy_pin=None):
+    if legacy_pin is not None:
+        check_legacy_overlay(config, source, legacy_pin, port)
+        original, known = source, True
+    else:
+        original, known = original_extension(source)
     groups = [g for g in config.get("proxy-groups", []) if g.get("name") == GROUP]
     listeners = [l for l in config.get("listeners", []) if l.get("name") == LISTENER]
     require(not (groups or listeners) or (known and len(groups) == len(listeners) == 1
-            and groups[0].get("type") == "select" and groups[0].get("disable-udp") is True
+            and groups[0].get("type") == "select" and (legacy_pin is not None or groups[0].get("disable-udp") is True)
             and listeners[0].get("type") == "mixed" and listeners[0].get("udp") is False
             and listeners[0].get("proxy") == GROUP
             and listeners[0].get("listen") == "127.0.0.1" and listeners[0].get("port") == port),

@@ -299,6 +299,13 @@ items:
         self.assertEqual(self.core.config, json.loads(before[1]))
         self.assertEqual(self.core.current, NODES[1])
 
+    def test_english_preview_upgrade(self):
+        preview = clash.template_for(NODES, 18999).replace("Guard 2.1.0-rc.1.", "Guard 2.0.0.", 1)
+        self.assertIn("Guard 2.0.0.", preview)
+        self.assertEqual(clash.original_extension(preview), ("", True))
+        with self.assertRaises(SetupError):
+            clash.original_extension(preview.replace("vless", "untrusted", 1))
+
     def test_v120_literal_settings_and_line_endings(self):
         custom = V120.replace(" = [];", """ = [
   "A, B", 'C [D]', "quote\\"",
@@ -340,6 +347,61 @@ items:
             listener = {**old["listeners"][0], **change}
             with self.assertRaises(SetupError):
                 clash.render({**old, "listeners": [listener]}, self.script.read_text(), NODES, 17897)
+
+    def test_122_overlay_preserves_campus_rules_and_custom_code_preferences(self):
+        self.legacy_setup(17897)
+        guard = self.support / "ClaudeProxyGuard"
+        (guard / "VERSION").write_text("Claude TUN Guard 1.2.2\n")
+        old = json.loads((guard / "settings.json").read_text())
+        old.pop("action")
+        old["reopenAfterProtection"] = True
+        (guard / "settings.json").write_bytes(json_bytes(old))
+        global_js = self.base / "profiles/Script.js"
+        sentinel = f'// CLAUDE_PINNED_NODES CLAUDE_GUARD_GROUP {GROUP} {clash.LISTENER}\n'
+        global_js.write_text(sentinel)
+        self.script.write_text('function main(config) {\n'
+                               '  const i = config.rules.findIndex(r => r.indexOf("CLAUDE_PROXY_OR_BLOCK") >= 0);\n'
+                               '  config.rules.splice(i+1, 0, "DOMAIN,library.example,DIRECT");\n'
+                               '  return config;\n}\n')
+        self.core.config["proxy-groups"][0].pop("disable-udp")
+        self.core.config["rules"] = self.core.config["rules"][:7] + base_config()["rules"]
+        self.runtime.write_bytes(json_bytes(self.core.config))
+        code = {"env": {"GIT_CONFIG_COUNT": "6"}, "sandbox": {"filesystem": {"allowWrite": ["~/Research"]},
+                "network": {"allowUnixSockets": ["/private/tmp/test-only.sock"]}},
+                "permissions": {"deny": ["Edit(~/.zshrc)"]}}
+        self.code.write_bytes(json_bytes(code))
+        with self.assertRaises(SetupError):
+            self.prepared()
+        plan = install.Installation(self.home, self.core, adopt_legacy=True)
+        plan.choose(lambda _: "1,2")
+        plan.prepare(self.work)
+        self.assertTrue(json.loads(plan.settings)["reopenAfterProtection"])
+        candidate = json.loads(plan.payload)
+        self.assertEqual(candidate["proxy-groups"][0]["proxies"], ["REJECT"] + NODES)
+        self.assertTrue(candidate["proxy-groups"][0]["disable-udp"])
+        self.assertEqual(len(candidate["listeners"]), 1)
+        self.assertIn("DOMAIN-SUFFIX,claude.app," + GROUP, candidate["rules"][:10])
+        live = run_fixture(plan.extension.decode(), self.core.config)
+        self.assertIn("DOMAIN,library.example,DIRECT", live["rules"])
+        self.assertIn("DOMAIN-SUFFIX,campus.example,DIRECT", live["rules"])
+        self.assertEqual(live["rules"][:10], candidate["rules"][:10])
+        self.assertEqual(global_js.read_text(), sentinel)
+        self.assertEqual(self.core.calls, [])
+        upgraded = json.loads(plan.code_data)
+        self.assertEqual(upgraded["env"]["GIT_CONFIG_COUNT"], "6")
+        self.assertEqual(upgraded["permissions"], code["permissions"])
+        self.assertEqual(upgraded["sandbox"]["filesystem"], code["sandbox"]["filesystem"])
+        self.assertEqual(upgraded["sandbox"]["network"]["allowUnixSockets"], ["/private/tmp/test-only.sock"])
+        before = self.script.read_bytes()
+        with self.assertRaises(KeyboardInterrupt):
+            plan.apply(self.work, install.backup_directory(self.support),
+                       lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+        self.assertEqual(global_js.read_text(), sentinel)
+        self.assertEqual(self.script.read_bytes(), before)
+        self.assertEqual(json.loads(self.code.read_text()), code)
+        self.core.config["listeners"][0]["listen"] = "0.0.0.0"
+        with self.assertRaises(SetupError):
+            clash.render(self.core.config, before.decode(), NODES, 17897, old["pinnedProxy"])
 
     def test_code_and_guard_follow_custom_port(self):
         opt = json.loads(install.code_settings(None, 18999))

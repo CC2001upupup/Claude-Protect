@@ -1,4 +1,4 @@
-// Clash Verge Rev extension for Claude-Guard 2.0.0.
+// Clash Verge Rev extension for Claude-Guard 2.1.0-rc.1.
 // Enter exact node names in your local copy only. If no eligible node matches, the group contains only REJECT.
 var CLAUDE_NODE_NAMES = [];
 // Use lowercase protocol names. Keep pinnedProxy.allowedNodeTypes in settings.json in sync.

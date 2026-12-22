@@ -201,7 +201,7 @@ def install_guard(work, upgrade):
 
 
 class Installation:
-    def __init__(self, home, core, port=None, skip_code=False):
+    def __init__(self, home, core, port=None, skip_code=False, adopt_legacy=False):
         self.support = home / "Library/Application Support"
         self.base = self.support / VERGE
         self.guard = self.support / "ClaudeProxyGuard"
@@ -232,6 +232,14 @@ class Installation:
             self.previous = config_file(ROOT / "settings.json")
         settings = json.loads(self.previous or b"{}")
         pin = settings.get("pinnedProxy", {})
+        self.legacy_pin = None
+        if adopt_legacy:
+            require(self.upgrade and config_file(self.guard / "VERSION").strip() == b"Claude TUN Guard 1.2.2",
+                    "Legacy adoption is only for an installed Claude TUN Guard 1.2.2.")
+            original = watch(self.base / "profiles" / "Script.js").decode()
+            require(all(key in original for key in ("CLAUDE_PINNED_NODES", "CLAUDE_GUARD_GROUP", GROUP, LISTENER)),
+                    "Unrecognized global extension. Use manual migration.")
+            self.legacy_pin = pin
         self.port = port if port is not None else pin.get("port", 17897)
         require(type(self.port) is int and 1 <= self.port <= 65535 and self.port != self.mixed,
                 "The dedicated port is unavailable or conflicts with the mixed port.")
@@ -281,7 +289,10 @@ class Installation:
     def prepare(self, work):
         if not any(l.get("name") == LISTENER and l.get("port") == self.port for l in self.config.get("listeners", [])):
             require(free_port(self.port), "The dedicated port is in use. Specify a free port with --auto --port PORT.")
-        self.extension, candidate = render(self.config, self.source, self.names, self.port)
+        if self.legacy_pin is not None:
+            require(set(self.names) <= set(self.legacy_pin["allowedNodes"]),
+                    "Legacy migration only accepts already approved nodes.")
+        self.extension, candidate = render(self.config, self.source, self.names, self.port, self.legacy_pin)
         self.payload = json_bytes(candidate) if candidate != self.config else self.raw
         self.reload = self.payload != self.raw
         self.settings = guard_settings(self.previous, self.names, self.port, self.core.path)
@@ -346,10 +357,12 @@ def arguments(argv):
     mode.add_argument("--adspower", metavar="ID", help="Configure just this AdsPower profile using the installed proxy")
     parser.add_argument("--port", type=int, help="Set the dedicated port on first install (default 17897)")
     parser.add_argument("--skip-code", action="store_true", help="Leave Claude Code settings unchanged")
+    parser.add_argument("--adopt-legacy", action="store_true",
+                        help="Migrate the 1.2.2 global pin through the active profile, preserving the global script")
     parser.add_argument("--ads-id", help="Set up this AdsPower profile ID after installation")
     parser.add_argument("--ads-port", type=int, default=50325, help="Set the AdsPower local API port (default 50325)")
     args = parser.parse_args(argv)
-    if args.adspower is not None and (not args.adspower or args.ads_id or args.skip_code or args.port is not None):
+    if args.adspower is not None and (not args.adspower or args.ads_id or args.skip_code or args.adopt_legacy or args.port is not None):
         parser.error("--adspower ID can only be combined with --ads-port")
     if args.plan and args.ads_id:
         parser.error("--plan does not contact AdsPower. Remove --ads-id")
@@ -394,7 +407,12 @@ def main(argv):
             print(f"Backup directory for this operation is {dest}")
             return setup_ads.run(args.adspower, args.ads_port, report["pinnedPort"], dest)
 
-        plan = Installation(home, core, args.port, args.skip_code)
+        plan = Installation(home, core, args.port, args.skip_code, args.adopt_legacy)
+        if plan.legacy_pin is not None:
+            allowed = plan.legacy_pin["allowedNodes"]
+            plan.candidates = [n for n in allowed if n in plan.candidates]
+            require(plan.candidates, "No previously trusted VLESS node is available for this migration.")
+            print("The existing global script will be preserved. Only the active profile will receive the overlay.")
         summary(plan)
         if args.plan:
             print(f"Found {len(plan.candidates)} eligible nodes. The first is used only to validate the template. The active selection will stay unchanged.")
@@ -414,7 +432,9 @@ def main(argv):
             print("Backup node is " + plan.names[1] + ". Switch manually when needed. There is no automatic failover.")
         print("Setup backs up your settings and reloads Clash if needed. This may briefly interrupt connectivity. Save your work and close Claude and related tabs.")
         if plan.mode == "enforce":
-            print("In enforce mode, Guard can quit Claude Desktop and Code when protection fails. It only warns for browsers.")
+            print("In enforce mode, Guard can quit enabled targets. Browser actions are limited to warnings.")
+            if json.loads(plan.settings).get("reopenAfterProtection"):
+                print("After a Guard shutdown, Desktop can reopen automatically. Check interrupted tasks manually.")
         require(input("Proceed with this plan? [y/N] ").strip().lower() == "y", "Canceled. No configuration changes were written.")
         build_guard(work)
         subprocess.run([str(work / "claude-proxy-guard"), "--config", str(work / "settings.json"),
